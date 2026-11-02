@@ -1041,7 +1041,7 @@ function waMesajlariAyristir(){
       .replace(/[\u200B-\u200D\u2060\uFEFF]/g,'')
       .replace(/[\u2010-\u2015\u2212]/g,'-');
     const parsedTime = waTarihSaatAyristir(normalizedLine,fallback);
-    const match = parsedTime.message.match(/([A-ZÇĞİÖŞÜ]+)[\s-]*(\d+)\s+KUYU\s+TABANI\s*[:：-]?\s*([\d.,]+)\s*(?:MT\b|M\b)/i);
+    const match = parsedTime.message.match(/([A-ZÇĞİÖŞÜ]+)[\s-]*(\d+)\s+KUYU\s+TABANI\s*[:：-]?\s*([\d.,]+(?:\s+[\d.,]+)*)\s*(?:MT\b|M\b)/i);
     if(!match){ unrecognized.push(line); return; }
     const depth = waDerinlikSayisi(match[3]);
     const no = normalizeKuyuNo(`${match[1]}-${match[2]}`);
