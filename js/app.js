@@ -1076,6 +1076,24 @@ function waOnizlemeGuncelle(input){
   waMetrajOnizlemeGoster();
 }
 
+function waMesajOncekiTabanOnayla(index){
+  const entry = waMetrajOnizleme[index];
+  if(!entry || !entry.previewStale) return;
+  const entered = window.prompt(
+    `${entry.kuyu} için ${waZamanEtiketi(entry.at)} tarihinden hemen önceki doğru taban değerini doğrulayın (m):`,
+    Number.isFinite(entry.previewPrevious) ? String(entry.previewPrevious) : ''
+  );
+  if(entered === null) return;
+  const previous = waDerinlikSayisi(entered);
+  if(!Number.isFinite(previous) || previous < 0 || previous > entry.derinlik + 0.001){
+    alert('Önceki taban geçersiz. Yeni tabandan büyük olmayan doğru bir değer girin.');
+    return;
+  }
+  entry.overrideSet = true;
+  entry.override = previous;
+  waMetrajOnizlemeGoster();
+}
+
 function waMetrajOnizlemeGoster(){
   const container = document.getElementById('wa-message-preview');
   if(!container) return;
@@ -1122,7 +1140,7 @@ function waMetrajOnizlemeGoster(){
       <td style="white-space:nowrap">${Number(entry.derinlik).toFixed(2)} m</td>
       <td><input class="fi" type="datetime-local" value="${timeValue}" data-index="${index}" data-field="time" onchange="waOnizlemeGuncelle(this)" style="min-width:190px"></td>
       <td style="white-space:nowrap">${vardiya ? `V${vardiya}` : '—'}</td>
-      <td style="font-weight:700;color:${color};white-space:nowrap">${esc(status)}</td>
+      <td style="font-weight:700;color:${color};white-space:nowrap">${esc(status)}${stale?`<br><button class="btn btn-g" type="button" onclick="waMesajOncekiTabanOnayla(${index})" style="margin-top:5px;padding:4px 7px">Önceki tabanı doğrula</button>`:''}</td>
     </tr>`;
   }).join('');
   const fresh = waMetrajOnizleme.filter(entry=>entry.previewStatus && entry.previewStatus.startsWith('+')).length;
@@ -6072,6 +6090,7 @@ window.loadDefaultSettingsForm = loadDefaultSettingsForm;
 window.loadPreviousSettingsForm = loadPreviousSettingsForm;
 window.waMesajlariAyristir = waMesajlariAyristir;
 window.waOnizlemeGuncelle = waOnizlemeGuncelle;
+window.waMesajOncekiTabanOnayla = waMesajOncekiTabanOnayla;
 window.waMetrajOnayla = waMetrajOnayla;
 document.addEventListener('click', hakedisOutsideClick);
 
