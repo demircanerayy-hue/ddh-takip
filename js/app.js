@@ -1036,11 +1036,15 @@ function waMesajlariAyristir(){
   const found = [];
   const unrecognized = [];
   lines.forEach((line,index)=>{
-    const parsedTime = waTarihSaatAyristir(line,fallback);
-    const match = parsedTime.message.match(/\b(BYA[\s-]?\d+)\s+KUYU\s+TABANI\s*[:：-]?\s*([\d.,]+)\s*(?:MT\b|M\b)/i);
+    const normalizedLine = line
+      .replace(/[\u00A0\u2007\u202F]/g,' ')
+      .replace(/[\u200B-\u200D\u2060\uFEFF]/g,'')
+      .replace(/[\u2010-\u2015\u2212]/g,'-');
+    const parsedTime = waTarihSaatAyristir(normalizedLine,fallback);
+    const match = parsedTime.message.match(/([A-ZÇĞİÖŞÜ]+)[\s-]*(\d+)\s+KUYU\s+TABANI\s*[:：-]?\s*([\d.,]+)\s*(?:MT\b|M\b)/i);
     if(!match){ unrecognized.push(line); return; }
-    const depth = waDerinlikSayisi(match[2]);
-    const no = normalizeKuyuNo(match[1]);
+    const depth = waDerinlikSayisi(match[3]);
+    const no = normalizeKuyuNo(`${match[1]}-${match[2]}`);
     const locationMatch = parsedTime.message.slice(match.index + match[0].length).match(/^\s*\(([^)]+)\)/);
     found.push({
       sourceLine:index,
@@ -1155,7 +1159,7 @@ function waMetrajOnizlemeGoster(){
       </tr></thead><tbody>${rows}</tbody>
     </table>
   </div>
-  ${skipped?`<div style="margin-top:8px;color:var(--warn);font-size:11px">${skipped} satır “BYA-xxx KUYU TABANI: ... MT” biçimiyle eşleşmedi ve aktarılmayacak.</div>`:''}
+  ${skipped?`<div style="margin-top:8px;color:var(--warn);font-size:11px">${skipped} satır kuyu kodu + “KUYU TABANI: ... MT” biçimiyle eşleşmedi ve aktarılmayacak: ${esc((waMetrajOnizleme.unrecognized||[]).join(' | '))}</div>`:''}
   <div style="display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap">
     <span style="font-size:12px;color:var(--text2)">${fresh} metraj satırı onaya hazır. Eşit okumalar yeni metraj oluşturmaz; gerileyen veya bazsız okumalar kaydedilmez.</span>
     <button class="btn btn-p" type="button" onclick="waMetrajOnayla()" ${canApprove?'':'disabled'}>Onayla ve Kaydet</button>
