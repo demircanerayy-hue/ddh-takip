@@ -121,20 +121,16 @@
     <div class="sc"><div class="sc-lbl">Toplam Duraklama</div><div class="sc-val" id="d-durak">0 <span>dk</span></div></div>
   </div>
 
-  <!-- ══ CANLI SONDAJ + DELGİ DAĞILIMI ══ -->
-  <div class="dash-main-grid">
-    <div class="ddh-anim-panel" style="margin-bottom:0">
-      <div class="sh"><span class="sh-t">Canlı Sondaj Durumu</span><div class="sh-l"></div>
-        <span style="font-size:10px;color:var(--text3);font-weight:500" id="anim-ts">—</span>
-      </div>
-      <div class="ddh-anim-grid" id="ddh-anim-grid">
-        <!-- JS tarafından doldurulur -->
-      </div>
-    </div>
-    <div>
-      <div class="sh"><span class="sh-t">Delgi Dağılımı</span><div class="sh-l"></div></div>
-      <div style="background:var(--bg2);border:1px solid var(--border);border-radius:var(--r2);padding:20px;">
-        <div id="pie-chart-wrap" style="display:flex;flex-direction:column;align-items:center;gap:16px;"></div>
+  <div class="dashboard-flow">
+    <section class="dashboard-section dashboard-live-section">
+      <div class="ddh-anim-panel dashboard-card">
+        <div class="dashboard-card-heading">
+          <div><span class="dashboard-eyebrow">SAHA</span><h2>Canlı Sondaj Durumu</h2></div>
+          <span class="dashboard-updated" id="anim-ts">—</span>
+        </div>
+        <div class="ddh-anim-grid" id="ddh-anim-grid">
+          <!-- JS tarafından doldurulur -->
+        </div>
       </div>
       <div class="data-health-panel">
         <div class="dh-head">
@@ -146,101 +142,120 @@
         <div class="dh-row"><span>Son Kayıt</span><b id="dh-last">—</b></div>
         <div class="dh-note" id="dh-note">Kayıt sonrası durum burada izlenir.</div>
       </div>
-    </div>
-  </div>
+    </section>
 
-  <!-- Makine bazlı hakediş -->
-  <div style="display:grid;grid-template-columns:1fr;gap:16px;align-items:start">
-    <div>
-      <div class="sh"><span class="sh-t">Makine Bazlı Aylık Delgi Metrajı</span><div class="sh-l"></div></div>
-      <div class="tw">
-        <table>
-          <thead><tr>
-            <th>Makine</th>
-            <th style="min-width:160px">Aktif Kuyu / Durum</th>
-            <th style="min-width:120px">Aylık Delgi (m)</th>
-            <th style="min-width:100px">Duraklama (dk)</th>
-          </tr></thead>
-          <tbody id="dash-tbody"></tbody>
-        </table>
+    <section class="dashboard-section">
+      <div class="dashboard-section-heading">
+        <span class="dashboard-eyebrow">ÜRETİM ANALİZİ</span>
+        <span>Seçili dönemin toplam metrajı ve makine performansı</span>
+      </div>
+      <div class="dashboard-card dashboard-chart-card">
+        <div class="dashboard-card-heading">
+          <div><span class="dashboard-eyebrow">METRAJ PAYI</span><h2>Makineye Göre Delgi Dağılımı</h2></div>
+        </div>
+        <div id="pie-chart-wrap" style="display:flex;flex-direction:column;align-items:center;gap:16px;"></div>
       </div>
 
-      <!-- RAPORLAMA -->
-      <div class="sh" style="margin-top:4px"><span class="sh-t">Raporlama</span><div class="sh-l"></div></div>
-      <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:16px">
-        <div style="background:var(--bg2);border:1px solid var(--border);border-radius:var(--r);padding:16px;cursor:pointer;transition:all .2s" 
-             onmouseover="this.style.borderColor='var(--gold)'" 
-             onmouseout="this.style.borderColor='var(--border)'"
-             onclick="exportAylikRapor()">
-          <div style="font-size:22px;margin-bottom:8px">📋</div>
-          <div style="font-family:IBM Plex Mono,monospace;font-size:11px;font-weight:600;color:var(--gold);letter-spacing:1px;margin-bottom:4px">AYLIK RAPOR</div>
-          <div style="font-size:11px;color:var(--text3)">Tüm özet veriler CSV formatında indir</div>
+      <div class="dashboard-card">
+        <div class="dashboard-card-heading">
+          <div><span class="dashboard-eyebrow">AYLIK ÜRETİM</span><h2>Makine Bazlı Delgi Metrajı</h2></div>
         </div>
-        <div style="background:var(--bg2);border:1px solid var(--border);border-radius:var(--r);padding:16px;cursor:pointer;transition:all .2s"
-             onmouseover="this.style.borderColor='var(--green)'"
-             onmouseout="this.style.borderColor='var(--border)'"
-             onclick="exportGunlukOzet()">
-          <div style="font-size:22px;margin-bottom:8px">📊</div>
-          <div style="font-family:IBM Plex Mono,monospace;font-size:11px;font-weight:600;color:var(--green);letter-spacing:1px;margin-bottom:4px">GÜNLÜK ÖZET</div>
-          <div style="font-size:11px;color:var(--text3)">Makine bazlı günlük ilerleme tablosu</div>
+        <div class="tw dashboard-table">
+          <table>
+            <thead><tr>
+              <th>Makine</th>
+              <th style="min-width:160px">Aktif Kuyu / Durum</th>
+              <th style="min-width:120px">Aylık Delgi (m)</th>
+              <th style="min-width:100px">Duraklama (dk)</th>
+            </tr></thead>
+            <tbody id="dash-tbody"></tbody>
+          </table>
         </div>
       </div>
-    </div>
-  </div>
 
-  <!-- Duraklama pasta grafiği -->
-  <div style="display:grid;grid-template-columns:1fr 280px;gap:16px;align-items:start;margin-top:16px">
-    <div>
-      <div class="sh"><span class="sh-t">Duraklama Özeti</span><div class="sh-l"></div></div>
-      <div class="tw">
-        <table>
-          <thead><tr>
-            <th>Neden</th>
-            <th style="min-width:100px">Toplam (dk)</th>
-            <th style="min-width:100px">Toplam (sa)</th>
-            <th style="min-width:80px">Kayıt Sayısı</th>
-          </tr></thead>
-          <tbody id="durak-ozet-tbody"></tbody>
-        </table>
+      <div class="dashboard-card">
+        <div class="dashboard-card-heading">
+          <div><span class="dashboard-eyebrow">PERFORMANS</span><h2>Makine Verimliliği</h2></div>
+          <span class="dashboard-updated">Metre / çalışma günü</span>
+        </div>
+        <div class="tw dashboard-table">
+          <table>
+            <thead><tr>
+              <th>Makine</th>
+              <th style="min-width:110px">Çalışma Günü</th>
+              <th style="min-width:120px">Toplam Delgi (m)</th>
+              <th style="min-width:130px">Verimlilik (m/gün)</th>
+              <th style="min-width:130px">Duraklama Oranı</th>
+            </tr></thead>
+            <tbody id="verimlilik-tbody"></tbody>
+          </table>
+        </div>
       </div>
-    </div>
-    <div>
-      <div class="sh"><span class="sh-t">Duraklama Nedenleri</span><div class="sh-l"></div></div>
-      <div style="background:var(--bg2);border:1px solid var(--border);border-radius:var(--r2);padding:24px;">
+    </section>
+
+    <section class="dashboard-section">
+      <div class="dashboard-section-heading">
+        <span class="dashboard-eyebrow">DURAKLAMA ANALİZİ</span>
+        <span>Süre, neden ve makine bazında seçili dönem özeti</span>
+      </div>
+      <div class="dashboard-card dashboard-chart-card">
+        <div class="dashboard-card-heading">
+          <div><span class="dashboard-eyebrow">DURUŞ NEDENLERİ</span><h2>Duraklama Dağılımı</h2></div>
+        </div>
         <div id="pie-durak-wrap" style="display:flex;flex-direction:column;align-items:center;gap:20px;"></div>
       </div>
-    </div>
-  </div>
 
-  <!-- ÖZELLİK 2: Makine Verimliliği -->
-  <div style="margin-top:16px">
-    <div class="sh"><span class="sh-t">Makine Verimliliği (m/gün)</span><div class="sh-l"></div></div>
-    <div class="tw">
-      <table>
-        <thead><tr>
-          <th>Makine</th>
-          <th style="min-width:110px">Çalışma Günü</th>
-          <th style="min-width:120px">Toplam Delgi (m)</th>
-          <th style="min-width:130px">Verimlilik (m/gün)</th>
-          <th style="min-width:130px">Duraklama Oranı</th>
-        </tr></thead>
-        <tbody id="verimlilik-tbody"></tbody>
-      </table>
-    </div>
-  </div>
+      <div class="dashboard-card">
+        <div class="dashboard-card-heading">
+          <div><span class="dashboard-eyebrow">KAYIT ÖZETİ</span><h2>Duraklama Süreleri</h2></div>
+        </div>
+        <div class="tw dashboard-table">
+          <table>
+            <thead><tr>
+              <th>Neden</th>
+              <th style="min-width:100px">Toplam (dk)</th>
+              <th style="min-width:100px">Toplam (sa)</th>
+              <th style="min-width:80px">Kayıt Sayısı</th>
+            </tr></thead>
+            <tbody id="durak-ozet-tbody"></tbody>
+          </table>
+        </div>
+      </div>
 
-  <!-- DURAKLAMA BÖLGE ANALİZİ GRAFİĞİ -->
-  <div style="margin-top:16px">
-    <div class="sh"><span class="sh-t">Duraklama Bölge Analizi</span><div class="sh-l"></div></div>
-    <div style="background:var(--bg2);border:1px solid var(--border);border-radius:var(--r2);padding:20px">
-      <div id="durak-bolge-wrap" style="overflow-x:auto"></div>
-    </div>
-  </div>
+      <div class="dashboard-card dashboard-region-chart">
+        <div class="dashboard-card-heading">
+          <div><span class="dashboard-eyebrow">KARŞILAŞTIRMA</span><h2>Duraklama: Makine ve Neden</h2></div>
+        </div>
+        <div id="durak-bolge-wrap" style="overflow-x:auto"></div>
+      </div>
+    </section>
 
-  <!-- ÖZELLİK 5: Uyarılar -->
-  <div style="margin-top:16px;margin-bottom:20px">
-    <div class="sh"><span class="sh-t">Uyarılar</span><div class="sh-l"></div></div>
-    <div id="uyari-listesi"></div>
+    <section class="dashboard-section dashboard-alert-section">
+      <div class="dashboard-section-heading">
+        <span class="dashboard-eyebrow">DİKKAT GEREKTİRENLER</span>
+        <span>Aktif kuyu ve duraklama uyarıları</span>
+      </div>
+      <div id="uyari-listesi"></div>
+    </section>
+
+    <section class="dashboard-section">
+      <div class="dashboard-section-heading">
+        <span class="dashboard-eyebrow">DIŞA AKTARIM</span>
+        <span>Raporları CSV olarak indirin</span>
+      </div>
+      <div class="dashboard-report-grid">
+        <button class="dashboard-report-card" type="button" onclick="exportAylikRapor()">
+          <span class="dashboard-report-icon">📋</span>
+          <span><strong>Aylık Rapor</strong><small>Tüm özet veriler</small></span>
+          <span class="dashboard-report-arrow">İndir →</span>
+        </button>
+        <button class="dashboard-report-card" type="button" onclick="exportGunlukOzet()">
+          <span class="dashboard-report-icon">📊</span>
+          <span><strong>Günlük Özet</strong><small>Makine bazlı ilerleme</small></span>
+          <span class="dashboard-report-arrow">İndir →</span>
+        </button>
+      </div>
+    </section>
   </div>
 
 </div>
@@ -553,7 +568,7 @@
       <div class="ozet-panel-head">
         <div><span>HAKEDİŞ ONAY BİLDİRİMLERİ</span><strong>E-posta ile kontrol talebi</strong></div>
       </div>
-      <div class="ayar-help">Test alıcısı: eray.demircan@gumustasmaden.com.tr. Bildirim Outlook SMTP üzerinden sunucu tarafında gönderilir; mail ulaştırılamazsa hakediş “Kontrol Bekliyor” durumuna geçirilmez.</div>
+      <div class="ayar-help">Test alıcısı: eray.demircan@gumustasmaden.com.tr. Bildirim Microsoft Graph üzerinden sunucu tarafında gönderilir; mail ulaştırılamazsa hakediş “Kontrol Bekliyor” durumuna geçirilmez.</div>
     </section>
 
     <section class="ozet-panel ayar-card">
