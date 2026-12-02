@@ -4,17 +4,17 @@ import { RigAnim } from './ddhRigAnim.js?v=rig-v3-0-2';
 const DEFAULT_APP_SETTINGS = {
   version: 1,
   firma: {
-    uygulamaAdi: 'DDH TAKİP SİSTEMİ',
-    firmaAdi: 'Gümüştaş Madencilik',
-    isletmeAdi: 'Bolkar Madeni',
-    birimAdi: 'Arama Birimi',
-    logoUrl: ''
+    uygulamaAdi: 'COREVIA',
+    firmaAdi: 'Sondaj Operasyon Platformu',
+    isletmeAdi: '',
+    birimAdi: '',
+    logoUrl: './assets/corevia-wordmark.png'
   },
   makineler: [
-    {ad:'GS-200', renk:'#e9cd53', vardiyaMaxMetraj:60, aktif:true, aliases:['GS 200']},
-    {ad:'DBC-U6', renk:'#4f7d32', vardiyaMaxMetraj:60, aktif:true, aliases:['DBC U-6','DBC-U-6','U-6 ( YENİ )']},
-    {ad:'BATUHAN-600X', renk:'#f47721', vardiyaMaxMetraj:60, aktif:true, aliases:['BTHN-600X','BATUHAN 600X']},
-    {ad:'GS-600', renk:'#1d4f8f', vardiyaMaxMetraj:60, aktif:true, aliases:['GS 600']},
+    {ad:'GS-200', renk:'#171a20', vardiyaMaxMetraj:60, aktif:true, aliases:['GS 200']},
+    {ad:'DBC-U6', renk:'#393c41', vardiyaMaxMetraj:60, aktif:true, aliases:['DBC U-6','DBC-U-6','U-6 ( YENİ )']},
+    {ad:'BATUHAN-600X', renk:'#5c5e62', vardiyaMaxMetraj:60, aktif:true, aliases:['BTHN-600X','BATUHAN 600X']},
+    {ad:'GS-600', renk:'#a2a3a5', vardiyaMaxMetraj:60, aktif:true, aliases:['GS 600']},
     {ad:'BDU-600', renk:'#231f20', vardiyaMaxMetraj:60, aktif:true, aliases:['BDU 600']}
   ],
   finans: {beklemeUsdSaat:38, kuyuIciOlcumUsdMetre:52, kdvYuzde:20, tevkifatYuzde:40},
@@ -27,12 +27,14 @@ const DEFAULT_APP_SETTINGS = {
 
 const MAKINELER = DEFAULT_APP_SETTINGS.makineler.map(m=>m.ad);
 const MAKINE_RENK = {
-  'GS-200':       '#e9cd53',
-  'DBC-U6':       '#4f7d32',
-  'BATUHAN-600X': '#f47721',
-  'GS-600':       '#1d4f8f',
+  'GS-200':       '#171a20',
+  'DBC-U6':       '#393c41',
+  'BATUHAN-600X': '#5c5e62',
+  'GS-600':       '#a2a3a5',
   'BDU-600':      '#231f20',
 };
+const CHART_SERIES = ['#3e6ae1','#52b8f2','#9db7e5','#a7adb7','#e82127'];
+function chartSeriesColor(index){ return CHART_SERIES[index % CHART_SERIES.length]; }
 const VRD_LABEL = {1:'00:00—08:00', 2:'08:00—16:00', 3:'16:00—00:00'};
 const VRD_CLASS = {1:'v1-tag', 2:'v2-tag', 3:'v3-tag'};
 const VRD_CLR   = {1:'var(--v1b)', 2:'var(--v2b)', 3:'var(--v3b)'};
@@ -42,7 +44,7 @@ const GECMIS_DUZENLEME_KILIT_GUN = 7;
 // ── VERİ ────────────────────────────────────────────────────
 const SK = 'ddh2_v1';
 const APP_SETTINGS_CACHE_KEY = 'ddh_app_settings_v1';
-let db = {kuyular:[], gunluk:[], duraklamalar:[], butce:{}, hakedis:{}, whatsappTabanlari:{}, ayarlar:null, ayarGecmisi:[]};
+let db = {kuyular:[], gunluk:[], duraklamalar:[], bakimlar:[], butce:{}, hakedis:{}, whatsappTabanlari:{}, ayarlar:null, ayarGecmisi:[]};
 let nextId = 1;
 let editKId = null;
 let aktifMakine = 'GS-200';
@@ -368,6 +370,7 @@ function firebasePayload(){
   return {
     gunluk:          db.gunluk,
     duraklamalar:    db.duraklamalar,
+    bakimlar:        db.bakimlar || [],
     kuyular:         db.kuyular,
     kuyular_user,
     kuyular_updates,
@@ -496,6 +499,7 @@ function applySavedData(data){
   normalizeDuraklamaNedenleri();
   normalizeDbMakineAdlari();
   db.butce = data.butce || db.butce || {};
+  db.bakimlar = Array.isArray(data.bakimlar) ? data.bakimlar : (db.bakimlar || []);
   db.hakedis = data.hakedis || db.hakedis || {};
   db.whatsappTabanlari = data.whatsappTabanlari && typeof data.whatsappTabanlari === 'object' && !Array.isArray(data.whatsappTabanlari)
     ? data.whatsappTabanlari
@@ -688,6 +692,7 @@ function normalizeAppSettings(raw){
   const src = raw && typeof raw === 'object' ? raw : {};
   const def = DEFAULT_APP_SETTINGS;
   const firmaSrc = src.firma || {};
+  const legacyBrand=/(?:ddh\s*takip|g\u00fcm\u00fc\u015fta\u015f|gumustas)/i.test([firmaSrc.uygulamaAdi,firmaSrc.firmaAdi,firmaSrc.isletmeAdi].filter(Boolean).join(' '));
   const finansSrc = src.finans || {};
   const machines = Array.isArray(src.makineler) && src.makineler.length ? src.makineler : def.makineler;
   const makineler = machines.map((m,i) => {
@@ -719,11 +724,11 @@ function normalizeAppSettings(raw){
   return {
     version:1,
     firma:{
-      uygulamaAdi:String(firmaSrc.uygulamaAdi || def.firma.uygulamaAdi).trim(),
-      firmaAdi:String(firmaSrc.firmaAdi || def.firma.firmaAdi).trim(),
-      isletmeAdi:String(firmaSrc.isletmeAdi || def.firma.isletmeAdi).trim(),
-      birimAdi:String(firmaSrc.birimAdi || def.firma.birimAdi).trim(),
-      logoUrl:String(firmaSrc.logoUrl || '').trim()
+      uygulamaAdi:String(legacyBrand ? def.firma.uygulamaAdi : (firmaSrc.uygulamaAdi || def.firma.uygulamaAdi)).trim(),
+      firmaAdi:String(legacyBrand ? def.firma.firmaAdi : (firmaSrc.firmaAdi || def.firma.firmaAdi)).trim(),
+      isletmeAdi:String(legacyBrand ? def.firma.isletmeAdi : (firmaSrc.isletmeAdi || def.firma.isletmeAdi)).trim(),
+      birimAdi:String(legacyBrand ? def.firma.birimAdi : (firmaSrc.birimAdi || def.firma.birimAdi)).trim(),
+      logoUrl:String(legacyBrand ? def.firma.logoUrl : (firmaSrc.logoUrl || def.firma.logoUrl)).trim()
     },
     makineler:makineler.length ? makineler : cloneJson(def.makineler),
     finans:{
@@ -774,7 +779,7 @@ function applyFirmaBranding(){
   if(sub) sub.textContent = [f.firmaAdi,f.isletmeAdi,f.birimAdi].filter(Boolean).join(' · ');
   if(authBrand) authBrand.textContent = f.uygulamaAdi;
   if(authSub) authSub.textContent = [f.firmaAdi,f.isletmeAdi,f.birimAdi].filter(Boolean).join(' · ');
-  const logo = document.querySelector('.hdr > div:first-child > img');
+  const logo = document.querySelector('.hdr .corevia-logo');
   const authLogo = document.querySelector('.auth-logo img');
   if(logo){
     if(!defaultBrandLogoSrc) defaultBrandLogoSrc = logo.src;
@@ -790,6 +795,7 @@ function applyFirmaBranding(){
     else authLogo.style.display='none';
     authLogo.alt = `${f.firmaAdi} Logo`;
   }
+  document.querySelectorAll('img:not(.corevia-logo)[src^="data:image"]').forEach(img=>img.remove());
   document.title = `${f.uygulamaAdi} · ${f.firmaAdi}`;
 }
 
@@ -1695,6 +1701,9 @@ function goPage(id, el){
   document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
   document.getElementById('page-'+id).classList.add('active');
   el.classList.add('active');
+  document.body.classList.remove('nav-open');
+  const navToggle=document.getElementById('nav-toggle');
+  if(navToggle) navToggle.setAttribute('aria-expanded','false');
   if(id==='dash') renderDash();
   if(id==='kuyular') renderKuyular();
   if(id==='gunluk'){
@@ -1705,8 +1714,459 @@ function goPage(id, el){
   if(id==='durak') renderDurak();
   if(id==='hakedis') renderHakedis();
   if(id==='ozet'){ loadButce(); renderOzetPage(); }
+  if(id==='machines') renderMachineDetail(window.selectedDetailMachine||MAKINELER[0]);
   if(id==='ayarlar') renderAyarlar();
 }
+
+let _detailRigController=null;
+window.selectedDetailMachine=MAKINELER[0];
+
+function previousMonthKey(month){
+  const [year,mon]=String(month||aktifAy).split('-').map(Number);
+  const d=new Date(year,mon-2,1);
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+}
+function machineMonthMeters(machine,month){
+  return (db.gunluk||[]).filter(r=>makineEslesir(r.makine,machine)&&String(r.tarih||'').startsWith(month)).reduce((sum,row)=>sum+gunlukMetraj(row),0);
+}
+function machinePeriodContext(){
+  const current={...zamanFiltreTarihler()};
+  if(current.ayMod){
+    const [year,month]=seciliAy.split('-').map(Number);
+    current.bit=`${seciliAy}-${String(new Date(year,month,0).getDate()).padStart(2,'0')}`;
+  }
+  const start=new Date(`${current.bas}T12:00:00`),end=new Date(`${current.bit}T12:00:00`);
+  const span=Math.max(1,Math.round((end-start)/86400000)+1);
+  const previousEnd=new Date(start); previousEnd.setDate(previousEnd.getDate()-1);
+  const previousStart=new Date(previousEnd); previousStart.setDate(previousStart.getDate()-span+1);
+  const key=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  return {...current,previousBas:key(previousStart),previousBit:key(previousEnd)};
+}
+function machineRecordsInRange(machine,source,bas,bit){
+  return (source||[]).filter(r=>makineEslesir(r.makine,machine)&&r.tarih&&r.tarih>=bas&&r.tarih<=bit);
+}
+function liveHoleDepth(hole,machine,cutoff='9999-12-31'){
+  if(!hole) return 0;
+  const today=waYerelTarih(new Date());
+  if(cutoff>=today&&excelDerinlikKuyusu(hole.no)) return parseFloat(hole.der)||0;
+  const base=parseFloat(hole.bm)||0;
+  return base+(db.gunluk||[]).filter(r=>makineEslesir(r.makine,machine)&&r.tarih&&r.tarih<=cutoff&&kuyuNolariFromSondaj(r.sondaj).map(normalizeKuyuNo).includes(normalizeKuyuNo(hole.no))).reduce((sum,row)=>sum+gunlukMetraj(row),0);
+}
+function wellsInPeriod(period,machine=null){
+  const periodRows=(db.gunluk||[]).filter(r=>r.tarih&&r.tarih>=period.bas&&r.tarih<=period.bit&&(!machine||makineEslesir(r.makine,machine)));
+  const referenced=new Set(periodRows.flatMap(r=>kuyuNolariFromSondaj(r.sondaj).map(normalizeKuyuNo)));
+  return (db.kuyular||[]).filter(k=>{
+    if(machine&&!makineEslesir(k.makine,machine)) return false;
+    const no=normalizeKuyuNo(k.no);
+    const overlaps=(!k.bas||k.bas<=period.bit)&&(!k.bit||k.bit>=period.bas);
+    return overlaps||referenced.has(no);
+  }).sort((a,b)=>String(b.bas||'').localeCompare(String(a.bas||'')));
+}
+function comparisonMarkup(current,previous,inverse=false,comparisonLabel='önceki aya göre'){
+  if(!previous) return '<span class="metric-change neutral">Karşılaştırma verisi yok</span>';
+  const pct=(current-previous)/previous*100;
+  const good=inverse?pct<=0:pct>=0;
+  return `<span class="metric-change ${good?'positive':'negative'}">${pct>=0?'↑':'↓'} %${Math.abs(pct).toFixed(1)} · ${comparisonLabel}</span>`;
+}
+function renderExecutiveStrip(){
+  const wrap=document.getElementById('executive-strip'); if(!wrap) return;
+  const period=machinePeriodContext(),currentMonth=seciliAy;
+  const currentRows=filtreliGunluk(),previousRows=(db.gunluk||[]).filter(r=>r.tarih&&r.tarih>=period.previousBas&&r.tarih<=period.previousBit);
+  const currentMeters=currentRows.reduce((s,r)=>s+gunlukMetraj(r),0),previousMeters=previousRows.reduce((s,r)=>s+gunlukMetraj(r),0);
+  const stopRows=filtreliDurak();
+  const leaders=MAKINELER.map(m=>({m,val:currentRows.filter(r=>makineEslesir(r.makine,m)).reduce((s,r)=>s+gunlukMetraj(r),0)})).sort((a,b)=>b.val-a.val);
+  const stopLeaders=MAKINELER.map(m=>({m,val:stopRows.filter(r=>makineEslesir(r.makine,m)).reduce((s,r)=>s+(parseFloat(r.dk)||0),0)})).sort((a,b)=>b.val-a.val);
+  const [year,month]=currentMonth.split('-').map(Number),daysInMonth=new Date(year,month,0).getDate();
+  const selectedDays=Math.max(1,Math.round((new Date(`${period.bit}T12:00:00`)-new Date(`${period.bas}T12:00:00`))/86400000)+1);
+  const monthlyTarget=((db.butce||{})[`q${Math.ceil(month/3)}`]||0)/3;
+  const target=monthlyTarget*(period.ayMod?1:selectedDays/daysInMonth);
+  const remaining=Math.max(0,target-currentMeters);
+  const critical=operationNotifications().find(n=>n.level==='critical'||n.level==='warning');
+  wrap.innerHTML=`<article><span>HEDEFE KALAN</span><strong>${target?remaining.toLocaleString('tr-TR',{maximumFractionDigits:0})+' m':'Hedef yok'}</strong><small>${target?'Aylık çeyrek hedef payı':'Özet ekranından bütçe girin'}</small></article>
+    <article><span>DELGİ DEĞİŞİMİ</span><strong>${currentMeters.toLocaleString('tr-TR',{maximumFractionDigits:1})} m</strong>${comparisonMarkup(currentMeters,previousMeters,false,'önceki eş döneme göre')}</article>
+    <article><span>EN VERİMLİ MAKİNE</span><strong>${leaders[0]?.val?esc(leaders[0].m):'Veri yok'}</strong><small>${leaders[0]?.val?leaders[0].val.toLocaleString('tr-TR',{maximumFractionDigits:1})+' m':''}</small></article>
+    <article><span>EN YÜKSEK DURAKLAMA</span><strong>${stopLeaders[0]?.val?esc(stopLeaders[0].m):'Yok'}</strong><small>${stopLeaders[0]?.val?stopLeaders[0].val.toLocaleString('tr-TR')+' dk':'Duraklama kaydı yok'}</small></article>
+    <article class="${critical?'executive-alert':''}"><span>KRİTİK OPERASYON</span><strong>${critical?esc(critical.title):'Normal'}</strong><small>${critical?esc(critical.text):'Kritik uyarı bulunmuyor'}</small></article>`;
+}
+
+function machineTrendSvg(machine,period=machinePeriodContext()){
+  const daily={}; machineRecordsInRange(machine,db.gunluk,period.bas,period.bit).forEach(r=>{daily[r.tarih]=(daily[r.tarih]||0)+gunlukMetraj(r);});
+  const rows=Object.entries(daily).sort((a,b)=>a[0].localeCompare(b[0])).slice(-14).map(([tarih,value])=>({tarih,value}));
+  const values=rows.map(r=>r.value),max=Math.max(1,...values),w=720,h=220,p=30;
+  if(!rows.length) return '<div class="detail-empty">Bu makine için trend verisi yok.</div>';
+  const pts=values.map((v,i)=>({x:p+i*(w-p*2)/Math.max(1,values.length-1),y:h-p-v/max*(h-p*2),v,date:rows[i].tarih}));
+  const span=Math.max(1,Math.round((new Date(`${period.bit}T12:00:00`)-new Date(`${period.bas}T12:00:00`))/86400000)+1);
+  const previousValue=date=>{const d=new Date(`${date}T12:00:00`);d.setDate(d.getDate()-span);const key=waYerelTarih(d);return (db.gunluk||[]).filter(r=>r.tarih===key&&makineEslesir(r.makine,machine)).reduce((s,r)=>s+gunlukMetraj(r),0);};
+  const line=pts.map(p=>`${p.x},${p.y}`).join(' '),area=`${p},${h-p} ${line} ${w-p},${h-p}`;
+  return `<svg class="machine-trend-svg" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(machine)} son 14 kayıt metraj trendi">
+    <defs><linearGradient id="machineTrendFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3e6ae1" stop-opacity=".30"/><stop offset="1" stop-color="#3e6ae1" stop-opacity=".02"/></linearGradient></defs>
+    ${[0,.25,.5,.75,1].map(n=>`<line x1="${p}" y1="${p+n*(h-p*2)}" x2="${w-p}" y2="${p+n*(h-p*2)}"/>`).join('')}
+    <polygon points="${area}" fill="url(#machineTrendFill)"/><polyline points="${line}" fill="none" stroke="#3e6ae1" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    ${pts.map(point=>{const previous=previousValue(point.date),diff=point.v-previous;return `<circle class="interactive-point" cx="${point.x}" cy="${point.y}" r="5"><title>${machine} · ${fmtDate(point.date)} · ${point.v.toFixed(1)} m · önceki eş dönem ${previous?(diff>=0?'+':'')+diff.toFixed(1)+' m':'veri yok'}</title></circle>`;}).join('')}
+  </svg>`;
+}
+
+function machinePeriodBreakdown(machine,anchor){
+  const end=new Date(`${anchor}T12:00:00`),day=end.getDay()||7,start=new Date(end);start.setDate(end.getDate()-day+1);
+  const weekStart=waYerelTarih(start),month=anchor.slice(0,7);
+  const sum=(bas,bit)=>(db.gunluk||[]).filter(r=>makineEslesir(r.makine,machine)&&r.tarih&&r.tarih>=bas&&r.tarih<=bit).reduce((s,r)=>s+gunlukMetraj(r),0);
+  return {day:sum(anchor,anchor),week:sum(weekStart,anchor),month:machineMonthMeters(machine,month)};
+}
+
+function downtimeReasonMarkup(machine,period){
+  const rows=machineRecordsInRange(machine,db.duraklamalar,period.bas,period.bit);
+  const grouped={}; rows.forEach(r=>{const key=r.neden||'DİĞER';grouped[key]=(grouped[key]||0)+(parseFloat(r.dk)||0);});
+  const data=Object.entries(grouped).sort((a,b)=>b[1]-a[1]),max=Math.max(1,...data.map(x=>x[1]));
+  if(!data.length) return '<div class="detail-empty">Seçili dönemde duraklama kaydı yok.</div>';
+  return `<div class="downtime-reasons">${data.map(([label,value])=>`<div><span><b>${esc(label)}</b><em>${value.toLocaleString('tr-TR')} dk</em></span><i><u style="width:${value/max*100}%"></u></i></div>`).join('')}</div>`;
+}
+
+function maintenanceMarkup(machine,period){
+  const rows=(db.bakimlar||[]).filter(r=>makineEslesir(r.makine,machine)&&r.tarih&&r.tarih<=period.bit).sort((a,b)=>b.tarih.localeCompare(a.tarih)).slice(0,6);
+  return `<div class="maintenance-list">${rows.map(r=>`<article><i class="${r.tip==='Arıza'?'critical':''}"></i><span><strong>${esc(r.tip||'Bakım')} · ${fmtDate(r.tarih)}</strong><small>${esc(r.aciklama||'Açıklama yok')}</small></span><b>${r.saat?esc(r.saat)+' sa':''}</b></article>`).join('')||'<div class="detail-empty">Bu makine için bakım kaydı yok.</div>'}</div>`;
+}
+
+function addMaintenance(machine){
+  const tarih=prompt(`${machine} bakım tarihi (YYYY-MM-DD)`,waYerelTarih(new Date())); if(!tarih)return;
+  const tip=prompt('Kayıt türü (Planlı Bakım / Arıza / Kontrol)','Planlı Bakım'); if(!tip)return;
+  const aciklama=prompt('Bakım açıklaması',''); if(aciklama===null)return;
+  const saat=prompt('Makine çalışma saati (isteğe bağlı)','')||'';
+  db.bakimlar=db.bakimlar||[]; db.bakimlar.push({id:Date.now(),makine,tarih,tip,aciklama,saat});
+  save(); renderMachineDetail(machine); showToast('Bakım kaydı eklendi',`${machine} · ${fmtDate(tarih)}`);
+}
+function toggleTrendSeries(button){
+  const panel=button.closest('.detail-panel'); panel?.classList.toggle('trend-series-hidden');
+  button.classList.toggle('off'); button.setAttribute('aria-pressed',String(!button.classList.contains('off')));
+}
+
+function renderFieldOverview(period=machinePeriodContext()){
+  const periodWells=wellsInPeriod(period);
+  if(!periodWells.length) return '<div class="detail-empty">Seçili dönemde saha operasyonu bulunmuyor.</div>';
+  return `<div class="field-map">${periodWells.map((k,i)=>{
+    const x=12+(i%4)*25,y=22+Math.floor(i/4)*42;
+    const stopped=(db.duraklamalar||[]).some(d=>d.tarih&&d.tarih>=period.bas&&d.tarih<=period.bit&&makineEslesir(d.makine,k.makine)&&kuyuNolariFromSondaj(d.sondaj).map(normalizeKuyuNo).includes(normalizeKuyuNo(k.no)));
+    const color=stopped?'#e82127':'#3e6ae1';
+    return `<button class="${stopped?'is-stopped':'is-active'}" style="--x:${x}%;--y:${y}%;--node-color:${color}" onclick="kuyuGecmisi('${esc(k.no)}')"><i></i><strong>${esc(k.no||'—')}</strong><span>${esc(k.makine||'—')} · ${stopped?'Duraklama var':'Aktif'} · ${esc(k.mevkii||k.saha||'Saha')}</span></button>`;
+  }).join('')}<div class="field-map-grid"></div></div>`;
+}
+
+function renderMachineDetail(machine){
+  machine=MAKINELER.includes(machine)?machine:MAKINELER[0]; window.selectedDetailMachine=machine;
+  const content=document.getElementById('machine-detail-content'),tabs=document.getElementById('machine-detail-tabs'); if(!content||!tabs)return;
+  tabs.innerHTML=MAKINELER.map(m=>`<button class="${m===machine?'active':''}" onclick="renderMachineDetail('${esc(m)}')">${esc(m)}</button>`).join('');
+  const period=machinePeriodContext();
+  const periodRows=machineRecordsInRange(machine,db.gunluk,period.bas,period.bit);
+  const periodHoles=wellsInPeriod(period,machine);
+  const operationHole=periodHoles.find(k=>periodRows.some(r=>kuyuNolariFromSondaj(r.sondaj).map(normalizeKuyuNo).includes(normalizeKuyuNo(k.no))))||periodHoles[0]||null;
+  const today=waYerelTarih(new Date());
+  const isLivePeriod=period.bas<=today&&period.bit>=today;
+  const operationLabel=isLivePeriod&&operationHole&&isAktifKuyu(operationHole)?'● CANLI OPERASYON':operationHole?'● DÖNEM OPERASYONU':'○ OPERASYON YOK';
+  const previousRows=machineRecordsInRange(machine,db.gunluk,period.previousBas,period.previousBit);
+  const meters=periodRows.reduce((sum,row)=>sum+gunlukMetraj(row),0);
+  const prev=previousRows.reduce((sum,row)=>sum+gunlukMetraj(row),0);
+  const stops=machineRecordsInRange(machine,db.duraklamalar,period.bas,period.bit);
+  const stopMin=stops.reduce((s,r)=>s+(parseFloat(r.dk)||0),0);
+  const workingDays=new Set(periodRows.filter(r=>gunlukMetraj(r)>0).map(r=>r.tarih)).size;
+  const efficiency=workingDays?meters/workingDays:0;
+  const holes=periodHoles.slice(0,6);
+  const completedInPeriod=(db.kuyular||[]).filter(k=>makineEslesir(k.makine,machine)&&k.bit&&k.bit>=period.bas&&k.bit<=period.bit).length;
+  const canvasId='machine-detail-rig';
+  const liveDepth=liveHoleDepth(operationHole,machine,period.bit);
+  const breakdown=machinePeriodBreakdown(machine,period.bit);
+  content.innerHTML=`<section class="machine-detail-hero" style="--machine-color:${MAKINE_RENK[machine]||'#3e6ae1'}">
+    <div class="machine-detail-copy"><span>${operationLabel}</span><h2>${esc(machine)}</h2><p>${operationHole?esc(operationHole.no||'Atanmış kuyu')+' · '+esc(operationHole.mevkii||operationHole.saha||'Bolkar Madeni'):`${esc(period.label)} döneminde atanmış kuyu bulunmuyor.`}</p><div class="machine-period-breakdown"><b><small>Gün</small>${breakdown.day.toFixed(1)} m</b><b><small>Hafta</small>${breakdown.week.toFixed(1)} m</b><b><small>Ay</small>${breakdown.month.toFixed(1)} m</b></div><button onclick="openMachineFromDetail('${esc(machine)}')">Günlük kayıtları aç →</button></div>
+    <div class="machine-detail-rig"><canvas id="${canvasId}"></canvas></div>
+    <div class="machine-detail-live"><span>${isLivePeriod?'Güncel Derinlik':'Dönem Sonu Derinliği'}</span><strong>${liveDepth.toFixed(1)} <small>m</small></strong><span>${isLivePeriod?'Aktif Kuyu':'Dönemdeki Kuyu'}</span><b>${esc(operationHole?.no||'—')}</b></div>
+  </section>
+  <section class="machine-kpi-grid"><article><span>SEÇİLİ DÖNEM METRAJI</span><strong>${meters.toLocaleString('tr-TR',{maximumFractionDigits:1})} m</strong>${comparisonMarkup(meters,prev,false,'önceki eş döneme göre')}</article><article><span>VERİMLİLİK</span><strong>${efficiency.toFixed(1)} m/gün</strong><small>${workingDays} çalışma günü</small></article><article><span>DURAKLAMA</span><strong>${stopMin} dk</strong><small>${stops.length} kayıt</small></article><article><span>TAMAMLANAN KUYU</span><strong>${completedInPeriod}</strong><small>${esc(period.label)}</small></article></section>
+  <div class="machine-detail-layout"><section class="detail-panel"><div class="detail-panel-head"><span>PERFORMANS TRENDİ</span><button class="chart-series-toggle" aria-pressed="true" onclick="toggleTrendSeries(this)"><i></i> Metraj · ${esc(period.label)}</button></div>${machineTrendSvg(machine,period)}</section><section class="detail-panel"><div class="detail-panel-head"><span>SAHA GÖRÜNÜMÜ</span><strong>${esc(period.label)} operasyonları</strong></div>${renderFieldOverview(period)}</section></div>
+  <div class="machine-detail-layout machine-analysis-layout"><section class="detail-panel"><div class="detail-panel-head"><span>DURAKLAMA NEDENLERİ</span><strong>${stopMin} dk toplam</strong></div>${downtimeReasonMarkup(machine,period)}</section><section class="detail-panel"><div class="detail-panel-head"><span>BAKIM GEÇMİŞİ</span><button class="maintenance-add" onclick="addMaintenance('${esc(machine)}')">+ Kayıt ekle</button></div>${maintenanceMarkup(machine,period)}</section></div>
+  <section class="detail-panel"><div class="detail-panel-head"><span>KUYU GEÇMİŞİ</span><strong>${esc(period.label)} kuyuları</strong></div><div class="machine-history">${holes.map(k=>`<button onclick="kuyuGecmisi('${esc(k.no)}')"><i style="background:${MAKINE_RENK[machine]||'#3e6ae1'}"></i><span><strong>${esc(k.no||'—')}</strong><small>${fmtDate(k.bas)} · ${esc(k.mevkii||k.saha||'—')}</small></span><b>${k.bit&&k.bit<=period.bit?'Tamamlandı':'Dönemde aktif'}</b><em>→</em></button>`).join('')||'<div class="detail-empty">Seçili dönemde kuyu kaydı yok.</div>'}</div></section>`;
+  _detailRigController?.destroy?.();
+  const canvas=document.getElementById(canvasId);
+  if(canvas) _detailRigController=RigAnim.mount(canvas,{status:operationHole?'aktif':'pasif',machineName:machine,color:MAKINE_RENK[machine]||'#3e6ae1',showDepth:false,initialDepth:liveDepth});
+}
+function showMachineDetail(machine){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active')); document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  document.getElementById('page-machines')?.classList.add('active'); document.getElementById('machines-nav-trigger')?.classList.add('active');
+  closeMachinesMega(); renderMachineDetail(machine); window.scrollTo({top:0,behavior:'smooth'});
+}
+function openMachineFromDetail(machine){
+  const tab=[...document.querySelectorAll('#primary-tabs .tab')].find(item=>(item.getAttribute('onclick')||'').includes("'gunluk'")); tab?.click();
+  [...document.querySelectorAll('#mak-tabs .stab')].find(item=>(item.getAttribute('onclick')||'').includes(`'${machine}'`))?.click();
+}
+
+const _megaRigControllers=new Map();
+
+function destroyMegaRigControllers(){
+  _megaRigControllers.forEach(controller=>controller?.destroy?.());
+  _megaRigControllers.clear();
+}
+
+function renderMachinesMega(){
+  const grid=document.getElementById('machines-mega-grid');
+  if(!grid) return;
+  destroyMegaRigControllers();
+  grid.innerHTML=MAKINELER.map(makine=>{
+    const kuyu=(db.kuyular||[]).find(k=>makineEslesir(k.makine,makine)&&isAktifKuyu(k));
+    const depth=liveHoleDepth(kuyu,makine);
+    const color=MAKINE_RENKLER_V2[makine]||MAKINE_RENK[makine]||'#606363';
+    const active=!!kuyu;
+    const canvasId=`mega-rig-${makine.replace(/[^a-zA-Z0-9]/g,'')}`;
+    return `<button type="button" class="machines-mega-card ${active?'is-active':'is-idle'}" style="--machine-color:${color}" onclick="openMachineFromMega('${esc(makine)}')">
+      <span class="machines-mega-status"><i></i>${active?'Aktif':'Bekliyor'}</span>
+      <span class="machines-mega-visual" style="--machine-color:${color}" aria-hidden="true"><canvas id="${canvasId}" class="machines-mega-canvas"></canvas></span>
+      <strong>${esc(makine)}</strong>
+      <span class="machines-mega-well">${active?'Kuyu · '+esc(kuyu.no||'—'):'Atanmış kuyu yok'}</span>
+      <span class="machines-mega-depth">${depth.toFixed(1)} <small>m</small></span>
+      <span class="machines-mega-link">Detayları Gör <b>→</b></span>
+    </button>`;
+  }).join('');
+  MAKINELER.forEach(makine=>{
+    const canvasId=`mega-rig-${makine.replace(/[^a-zA-Z0-9]/g,'')}`;
+    const canvas=document.getElementById(canvasId);
+    if(!canvas) return;
+    const kuyu=(db.kuyular||[]).find(k=>makineEslesir(k.makine,makine)&&isAktifKuyu(k));
+    const depth=liveHoleDepth(kuyu,makine);
+    const controller=RigAnim.mount(canvas,{
+      status:kuyu?'aktif':'pasif',
+      machineName:makine,
+      color:MAKINE_RENKLER_V2[makine]||MAKINE_RENK[makine]||'#606363',
+      showDepth:false,
+      initialDepth:depth
+    });
+    canvas._ddhRigController=controller;
+    _megaRigControllers.set(canvasId,controller);
+  });
+}
+
+function closeMachinesMega(){
+  const menu=document.getElementById('machines-mega-menu');
+  const trigger=document.getElementById('machines-nav-trigger');
+  menu?.classList.remove('open');
+  menu?.setAttribute('aria-hidden','true');
+  trigger?.setAttribute('aria-expanded','false');
+  document.body.classList.remove('machines-menu-open');
+  destroyMegaRigControllers();
+}
+
+function openMachineFromMega(makine){
+  showMachineDetail(makine);
+}
+
+function initMachinesMega(){
+  const trigger=document.getElementById('machines-nav-trigger');
+  const menu=document.getElementById('machines-mega-menu');
+  if(!trigger||!menu) return;
+  const open=()=>{
+    renderMachinesMega();
+    menu.classList.add('open');
+    menu.setAttribute('aria-hidden','false');
+    trigger.setAttribute('aria-expanded','true');
+    document.body.classList.add('machines-menu-open');
+  };
+  const toggle=()=>menu.classList.contains('open')?closeMachinesMega():open();
+  let leaveTimer;
+  const cancelLeave=()=>clearTimeout(leaveTimer);
+  const scheduleClose=()=>{ if(matchMedia('(hover:hover) and (min-width:701px)').matches) leaveTimer=setTimeout(closeMachinesMega,140); };
+  trigger.addEventListener('click',toggle);
+  trigger.addEventListener('mouseenter',open);
+  trigger.addEventListener('mouseleave',scheduleClose);
+  menu.addEventListener('mouseenter',cancelLeave);
+  menu.addEventListener('mouseleave',scheduleClose);
+  menu.querySelector('.machines-mega-close')?.addEventListener('click',closeMachinesMega);
+  menu.querySelector('[data-machine-action="all"]')?.addEventListener('click',()=>{
+    const tab=[...document.querySelectorAll('#primary-tabs .tab')].find(item=>(item.getAttribute('onclick')||'').includes("'gunluk'"));
+    closeMachinesMega(); tab?.click();
+  });
+  menu.querySelector('[data-machine-action="performance"]')?.addEventListener('click',()=>{
+    const tab=[...document.querySelectorAll('#primary-tabs .tab')].find(item=>(item.getAttribute('onclick')||'').includes("'ozet'"));
+    closeMachinesMega(); tab?.click();
+  });
+  menu.querySelector('[data-machine-action="downtime"]')?.addEventListener('click',()=>{
+    const tab=[...document.querySelectorAll('#primary-tabs .tab')].find(item=>(item.getAttribute('onclick')||'').includes("'durak'"));
+    closeMachinesMega(); tab?.click();
+  });
+  document.addEventListener('click',event=>{if(menu.classList.contains('open')&&!menu.contains(event.target)&&!trigger.contains(event.target)) closeMachinesMega();});
+}
+
+// Ortak kabuk, sayfa kimliği ve erişilebilir katman davranışı
+const PAGE_META = {
+  dash:['Operasyon Merkezi','Sondaj performansı, aktif işler ve veri sağlığı'],
+  machines:['Makine Merkezi','Canlı durum, performans trendi ve operasyon geçmişi'],
+  kuyular:['Yeraltı Kuyuları','Kuyu envanteri, teknik bilgiler ve ilerleme durumu'],
+  gunluk:['Günlük Delgi','Makine ve vardiya bazında günlük üretim kayıtları'],
+  durak:['Duraklamalar','Kayıp zaman, neden ve lokasyon analizi'],
+  hakedis:['Hakediş','Metraj, fiyatlandırma, kontrol ve aylık arşiv'],
+  ozet:['Yönetim Özeti','Dönemsel performans, bütçe ve eğilim görünümü'],
+  ayarlar:['Sistem Ayarları','Marka, makine ve tarife yapılandırması']
+};
+
+function initDesignShell(){
+  initMachinesMega();
+  initCommandAndNotifications();
+  Object.entries(PAGE_META).forEach(([id,meta])=>{
+    const page=document.getElementById('page-'+id);
+    if(!page || page.querySelector(':scope > .page-intro')) return;
+    const intro=document.createElement('header');
+    intro.className='page-intro';
+    const dashActions=id==='dash' ? `<div class="hero-actions"><button type="button" class="hero-btn hero-btn-primary" data-page-target="gunluk">Günlük Operasyon</button><button type="button" class="hero-btn hero-btn-secondary" data-page-target="ozet">Yönetim Özeti</button></div>` : '';
+    intro.innerHTML=`<div class="page-intro-copy"><span class="page-eyebrow">COREVIA</span><h1>${meta[0]}</h1><p>${meta[1]}</p>${id==='dash'?'<span class="hero-status"><i></i> Canlı sondaj operasyon görünümü</span>':''}</div>${dashActions}`;
+    page.prepend(intro);
+  });
+  document.querySelectorAll('[data-page-target]').forEach(button=>button.addEventListener('click',()=>{
+    const target=button.dataset.pageTarget;
+    const tab=[...document.querySelectorAll('.tab')].find(item=>(item.getAttribute('onclick')||'').includes(`'${target}'`));
+    if(tab) tab.click();
+  }));
+  document.querySelectorAll('.tab').forEach(tab=>{
+    tab.setAttribute('role','button'); tab.setAttribute('tabindex','0');
+    tab.addEventListener('keydown',e=>{ if(e.key==='Enter'||e.key===' '){e.preventDefault();tab.click();} });
+  });
+  const toggle=document.getElementById('nav-toggle');
+  const scrim=document.getElementById('mobile-nav-scrim');
+  const closeNav=()=>{document.body.classList.remove('nav-open');toggle?.setAttribute('aria-expanded','false');};
+  toggle?.addEventListener('click',()=>{const open=document.body.classList.toggle('nav-open');toggle.setAttribute('aria-expanded',String(open));});
+  scrim?.addEventListener('click',closeNav);
+
+  const layers=[...document.querySelectorAll('.mo,.pwd-overlay')];
+  const observer=new MutationObserver(entries=>entries.forEach(entry=>{
+    const layer=entry.target;
+    const open=layer.classList.contains('open');
+    layer.setAttribute('aria-hidden',String(!open));
+    if(open){
+      layer.setAttribute('role','dialog'); layer.setAttribute('aria-modal','true');
+      layer._returnFocus=document.activeElement;
+      document.body.classList.add('layer-open');
+      setTimeout(()=>layer.querySelector('input:not([disabled]),select:not([disabled]),textarea:not([disabled]),button:not([disabled])')?.focus(),40);
+    }else{
+      if(!document.querySelector('.mo.open,.pwd-overlay.open')) document.body.classList.remove('layer-open');
+      layer._returnFocus?.focus?.();
+    }
+  }));
+  layers.forEach(layer=>{layer.setAttribute('aria-hidden',String(!layer.classList.contains('open')));observer.observe(layer,{attributes:true,attributeFilter:['class']});});
+  document.addEventListener('keydown',e=>{
+    if(e.key==='Escape'){
+      if(document.getElementById('machines-mega-menu')?.classList.contains('open')){closeMachinesMega();trigger?.focus();return;}
+      const layer=[...document.querySelectorAll('.mo.open,.pwd-overlay.open')].pop();
+      if(layer){
+        e.preventDefault();
+        const closeById={
+          'm-kuyu':()=>closeKuyu(),'m-var':()=>closeVar(),'m-durak':()=>closeDurak(),
+          'hakedis-metraj-modal':()=>closeHakedisMetraj(),'kuyu-gecmis-modal':()=>closeKuyuGecmis(),
+          'pwd-overlay':()=>layer.classList.remove('open')
+        };
+        (closeById[layer.id]||(()=>layer.classList.remove('open')))();
+        return;
+      }
+      if(document.body.classList.contains('nav-open')) closeNav();
+    }
+    if(e.key!=='Tab') return;
+    const layer=[...document.querySelectorAll('.mo.open,.pwd-overlay.open')].pop();
+    if(!layer) return;
+    const focusable=[...layer.querySelectorAll('button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])')].filter(x=>x.offsetParent!==null);
+    if(!focusable.length) return;
+    const first=focusable[0],last=focusable[focusable.length-1];
+    if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}
+    else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}
+  });
+}
+document.addEventListener('DOMContentLoaded',initDesignShell);
+
+let commandSelection=0;
+function commandItems(){
+  const pages=[['Dashboard','dash','Genel operasyon görünümü'],['Yeraltı Kuyuları','kuyular','Kuyu envanteri'],['Günlük Delgi','gunluk','Vardiya kayıtları'],['Duraklamalar','durak','Kayıp zaman analizi'],['Hakediş','hakedis','Finansal özet'],['Yönetim Özeti','ozet','Trend ve bütçe']];
+  return [
+    ...pages.map(([label,id,sub])=>({type:'Sayfa',label,sub,run:()=>document.querySelector(`.tab[onclick*="'${id}'"]`)?.click()})),
+    ...MAKINELER.map(m=>({type:'Makine',label:m,sub:'Makine detayını aç',run:()=>showMachineDetail(m)})),
+    ...(db.kuyular||[]).slice().sort((a,b)=>String(b.bas||'').localeCompare(String(a.bas||''))).slice(0,80).map(k=>({type:'Kuyu',label:k.no||'—',sub:`${k.makine||'—'} · ${k.mevkii||k.saha||'Saha'}`,run:()=>kuyuGecmisi(k.no)})),
+    {type:'İşlem',label:'Yeni vardiya kaydı',sub:'Günlük delgi girişi',run:()=>{document.querySelector(`.tab[onclick*="'gunluk'"]`)?.click();setTimeout(()=>openVar(),50);}}
+  ];
+}
+function naturalCommandItems(query){
+  const q=String(query||'').toLocaleLowerCase('tr-TR'); if(!q)return [];
+  const months=['ocak','şubat','mart','nisan','mayıs','haziran','temmuz','ağustos','eylül','ekim','kasım','aralık'];
+  let monthIndex=months.findIndex(m=>q.includes(m));
+  let year=(q.match(/20\d{2}/)||[])[0]||String(seciliAy||aktifAy).slice(0,4);
+  if(q.includes('geçen ay')){const d=new Date();d.setMonth(d.getMonth()-1);monthIndex=d.getMonth();year=String(d.getFullYear());}
+  if(monthIndex<0)return [];
+  const key=`${year}-${String(monthIndex+1).padStart(2,'0')}`,label=`${months[monthIndex][0].toLocaleUpperCase('tr-TR')+months[monthIndex].slice(1)} ${year}`;
+  const results=[];
+  if(q.includes('durak'))results.push({type:'Komut',label:`${label} duraklamalarını göster`,sub:'Tarih filtresini ayarlar ve Duraklamalar sayfasını açar',run:()=>{seciAy(key,label);document.querySelector(`.tab[onclick*="'durak'"]`)?.click();}});
+  if(q.includes('performans')||q.includes('özet'))results.push({type:'Komut',label:`${label} yönetim özetini göster`,sub:'Tarih filtresini ayarlar ve Yönetim Özeti sayfasını açar',run:()=>{seciAy(key,label);document.querySelector(`.tab[onclick*="'ozet'"]`)?.click();}});
+  return results;
+}
+function renderCommandResults(query=''){
+  const wrap=document.getElementById('command-results'); if(!wrap)return;
+  const q=query.toLocaleLowerCase('tr-TR').trim();
+  const natural=naturalCommandItems(query);
+  const items=[...natural,...commandItems().filter(item=>!q||`${item.label} ${item.sub} ${item.type}`.toLocaleLowerCase('tr-TR').includes(q))].filter((item,index,all)=>all.findIndex(x=>x.label===item.label)===index).slice(0,10);
+  commandSelection=Math.min(commandSelection,Math.max(0,items.length-1));
+  wrap._items=items;
+  wrap.innerHTML=items.length?items.map((item,i)=>`<button class="${i===commandSelection?'selected':''}" data-command-index="${i}"><span>${item.type.slice(0,1)}</span><div><strong>${esc(item.label)}</strong><small>${esc(item.sub)}</small></div><kbd>↵</kbd></button>`).join(''):'<div class="command-empty">Eşleşen komut bulunamadı.</div>';
+}
+function openCommandPalette(initial=''){
+  const palette=document.getElementById('command-palette'),input=document.getElementById('command-input'); if(!palette||!input)return;
+  palette.classList.add('open'); palette.setAttribute('aria-hidden','false'); document.body.classList.add('layer-open'); commandSelection=0;
+  input.value=initial==='makine'?'':initial; renderCommandResults(input.value); setTimeout(()=>input.focus(),20);
+}
+function closeCommandPalette(){const p=document.getElementById('command-palette');p?.classList.remove('open');p?.setAttribute('aria-hidden','true');document.body.classList.remove('layer-open');}
+function runSelectedCommand(index=commandSelection){const wrap=document.getElementById('command-results'),item=wrap?._items?.[index];if(!item)return;closeCommandPalette();item.run();}
+
+function operationNotifications(){
+  const notices=[];
+  const active=(db.kuyular||[]).filter(isAktifKuyu);
+  active.forEach(k=>{
+    const depth=parseFloat(k.der)||parseFloat(k.bm)||0,target=parseFloat(k.hd)||0;
+    if(target&&depth/target>=.9) notices.push({level:'info',title:`${k.no} tamamlanmaya yaklaştı`,text:`${k.makine} · hedefin %${Math.round(depth/target*100)} seviyesinde`,action:()=>kuyuGecmisi(k.no)});
+  });
+  const monthStops=(db.duraklamalar||[]).filter(r=>String(r.tarih||'').startsWith(aktifAy));
+  MAKINELER.forEach(m=>{const total=monthStops.filter(r=>makineEslesir(r.makine,m)).reduce((s,r)=>s+(parseFloat(r.dk)||0),0);if(total>=600)notices.push({level:'critical',title:`${m} yüksek duraklama`,text:`Bu ay ${total} dakika kayıp`,action:()=>document.querySelector(`.tab[onclick*="'durak'"]`)?.click()});});
+  const [targetYear,targetMonth]=aktifAy.split('-').map(Number),monthDays=new Date(targetYear,targetMonth,0).getDate();
+  const today=waYerelTarih(new Date()),todayInMonth=today.startsWith(aktifAy),elapsed=todayInMonth?Math.min(monthDays,Number(today.slice(8))):monthDays;
+  const monthlyTarget=((db.butce||{})[`q${Math.ceil(targetMonth/3)}`]||0)/3;
+  const activeMachines=[...new Set(active.map(k=>k.makine).filter(Boolean))];
+  if(monthlyTarget&&activeMachines.length){
+    const expectedPerMachine=monthlyTarget/activeMachines.length*(elapsed/monthDays);
+    activeMachines.forEach(m=>{const actual=machineMonthMeters(m,aktifAy);if(expectedPerMachine&&actual<expectedPerMachine*.8)notices.push({level:'warning',title:`${m} hedef gerisinde`,text:`Beklenen ${expectedPerMachine.toFixed(0)} m · gerçekleşen ${actual.toFixed(0)} m`,action:()=>showMachineDetail(m)});});
+  }
+  if(todayInMonth){
+    const hour=new Date().getHours(),expectedShifts=hour>=16?2:hour>=8?1:0;
+    if(expectedShifts)activeMachines.forEach(m=>{const rows=(db.gunluk||[]).filter(r=>r.tarih===today&&makineEslesir(r.makine,m));const entered=[1,2,3].filter(n=>rows.some(r=>r[`s${n}`]!==''&&r[`s${n}`]!=null)).length;if(entered<expectedShifts)notices.push({level:'warning',title:`${m} eksik vardiya kaydı`,text:`Bugün beklenen ${expectedShifts}, girilen ${entered} vardiya`,action:()=>openMachineFromDetail(m)});});
+  }
+  active.filter(k=>!k.makine).forEach(k=>notices.push({level:'warning',title:`${k.no} makine bekliyor`,text:'Aktif kuyuya makine atanmamış',action:()=>kuyuGecmisi(k.no)}));
+  if(!notices.length) notices.push({level:'ok',title:'Operasyon normal',text:'Kritik bildirim bulunmuyor',action:()=>{}});
+  return notices;
+}
+function renderNotifications(){
+  const notices=operationNotifications(),wrap=document.getElementById('notification-list'),count=document.getElementById('notification-count');
+  if(count){const critical=notices.filter(n=>n.level!=='ok').length;count.textContent=critical;count.hidden=!critical;}
+  if(wrap){wrap._items=notices;wrap.innerHTML=notices.map((n,i)=>`<button data-notice="${i}" class="notification-item ${n.level}"><i></i><span><strong>${esc(n.title)}</strong><small>${esc(n.text)}</small></span><b>→</b></button>`).join('');}
+}
+function toggleNotifications(force){const panel=document.getElementById('notification-panel');if(!panel)return;const open=force??!panel.classList.contains('open');if(open)renderNotifications();panel.classList.toggle('open',open);panel.setAttribute('aria-hidden',String(!open));}
+function initCommandAndNotifications(){
+  const palette=document.getElementById('command-palette'),input=document.getElementById('command-input'),results=document.getElementById('command-results');
+  document.getElementById('command-open')?.addEventListener('click',()=>openCommandPalette());
+  document.getElementById('notification-trigger')?.addEventListener('click',()=>toggleNotifications());
+  document.getElementById('notification-close')?.addEventListener('click',()=>toggleNotifications(false));
+  input?.addEventListener('input',()=>{commandSelection=0;renderCommandResults(input.value);});
+  results?.addEventListener('click',e=>{const button=e.target.closest('[data-command-index]');if(button)runSelectedCommand(Number(button.dataset.commandIndex));});
+  document.getElementById('notification-list')?.addEventListener('click',e=>{const button=e.target.closest('[data-notice]');if(!button)return;const item=button.parentElement._items?.[Number(button.dataset.notice)];toggleNotifications(false);item?.action?.();});
+  palette?.addEventListener('click',e=>{if(e.target===palette)closeCommandPalette();});
+  document.addEventListener('keydown',e=>{
+    if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();document.getElementById('command-palette')?.classList.contains('open')?closeCommandPalette():openCommandPalette();return;}
+    if(!document.getElementById('command-palette')?.classList.contains('open'))return;
+    if(e.key==='Escape'){e.preventDefault();closeCommandPalette();}
+    if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();const len=document.getElementById('command-results')?._items?.length||0;if(len){commandSelection=(commandSelection+(e.key==='ArrowDown'?1:-1)+len)%len;renderCommandResults(input?.value||'');}}
+    if(e.key==='Enter'){e.preventDefault();runSelectedCommand();}
+  });
+  renderNotifications();
+}
+window.openCommandPalette=openCommandPalette;
+window.renderMachineDetail=renderMachineDetail;
+window.openMachineFromDetail=openMachineFromDetail;
+window.addMaintenance=addMaintenance;
+window.toggleTrendSeries=toggleTrendSeries;
 
 let hakedisEmailRouteApplied = false;
 let hakedisEmailRouteKuyu = '';
@@ -1840,6 +2300,8 @@ function renderDash(){
   renderDurakBolge();
   renderUyarilar();
   renderSondajAnim();
+  renderExecutiveStrip();
+  renderNotifications();
 }
 
 // ── SVG DONUT CHART ──────────────────────────────────────────
@@ -1850,17 +2312,18 @@ function makeSvgDonut(data, toplam, centerLabel, centerSub, size){
   const r = R * 0.58;
 
   if(toplam === 0){
-    return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
+    return `<svg class="chart-donut" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" role="img" aria-label="Bu dönem için grafik verisi yok">
       <circle cx="${cx}" cy="${cy}" r="${(R+r)/2}" fill="none" stroke="var(--bg4)" stroke-width="${R-r}"/>
       <text x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="middle" fill="var(--text3)" font-size="13" font-family="Inter,sans-serif">Veri yok</text>
     </svg>`;
   }
 
-  let paths = '';
+  const chartId = `donut-${++makeSvgDonut.uid}`;
+  let paths = '', gradients = '';
   let startAngle = -Math.PI / 2;
   const GAP = data.length > 1 ? 0.02 : 0;
 
-  data.forEach(d => {
+  data.forEach((d,index) => {
     const pct = d.val / toplam;
     const sliceAngle = Math.max(pct * 2 * Math.PI - GAP, 0.001);
     const endAngle = startAngle + sliceAngle;
@@ -1876,27 +2339,32 @@ function makeSvgDonut(data, toplam, centerLabel, centerSub, size){
     const large = sliceAngle > Math.PI ? 1 : 0;
 
     const pathD = `M ${x1} ${y1} A ${R} ${R} 0 ${large} 1 ${x2} ${y2} L ${ix2} ${iy2} A ${r} ${r} 0 ${large} 0 ${ix1} ${iy1} Z`;
-    paths += `<path d="${pathD}" fill="${d.color}"><title>${d.label}: ${d.val.toFixed ? d.val.toFixed(2) : d.val} (%${Math.round(pct*100)})</title></path>`;
+    gradients += `<linearGradient id="${chartId}-g${index}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${d.color}"/><stop offset="1" stop-color="${d.color}" stop-opacity=".55"/></linearGradient>`;
+    paths += `<path class="chart-donut-segment" d="${pathD}" fill="url(#${chartId}-g${index})" tabindex="0"><title>${d.label}: ${d.val.toFixed ? d.val.toFixed(2) : d.val} (%${Math.round(pct*100)})</title></path>`;
     startAngle += sliceAngle + GAP;
   });
 
-  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
-    <circle cx="${cx}" cy="${cy}" r="${(R+r)/2}" fill="none" stroke="var(--bg4)" stroke-width="${R-r}"/>
+  return `<svg class="chart-donut" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" role="img" aria-label="${centerLabel} ${centerSub} dağılım grafiği">
+    <defs>${gradients}<filter id="${chartId}-shadow" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="5" stdDeviation="6" flood-color="#000" flood-opacity=".24"/></filter></defs>
+    <circle cx="${cx}" cy="${cy}" r="${(R+r)/2}" fill="none" stroke="#e5e8ec" stroke-width="${R-r}"/>
+    <g filter="url(#${chartId}-shadow)">
     ${paths}
-    <text x="${cx}" y="${cy-10}" text-anchor="middle" dominant-baseline="middle" fill="var(--text)" font-size="20" font-weight="700" font-family="Inter,-apple-system,sans-serif">${centerLabel}</text>
-    <text x="${cx}" y="${cy+14}" text-anchor="middle" dominant-baseline="middle" fill="var(--text3)" font-size="11" font-family="Inter,-apple-system,sans-serif">${centerSub}</text>
+    </g>
+    <text x="${cx}" y="${cy-10}" text-anchor="middle" dominant-baseline="middle" fill="var(--text)" font-size="22" font-weight="600" font-family="Inter,-apple-system,sans-serif">${centerLabel}</text>
+    <text x="${cx}" y="${cy+15}" text-anchor="middle" dominant-baseline="middle" fill="var(--text3)" font-size="10" font-weight="600" letter-spacing=".08em" font-family="Inter,-apple-system,sans-serif">${centerSub.toUpperCase()}</text>
   </svg>`;
 }
+makeSvgDonut.uid = 0;
 
 function makeLegend(data, toplam, unit){
   if(!unit) unit = 'm';
   return data.map(d => {
     const pct = toplam > 0 ? Math.round(d.val/toplam*100) : 0;
-    return `<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #f0f0f2;">
-      <div style="width:10px;height:10px;border-radius:50%;background:${d.color};flex-shrink:0"></div>
-      <span style="color:#424245;flex:1;font-size:12px;">${d.label}</span>
-      <span style="color:#231f20;font-weight:600;font-size:12px;">${typeof d.val === 'number' ? d.val.toFixed(2) : d.val} <span style="color:#606363;font-weight:400;font-size:11px">${unit}</span></span>
-      <span style="color:#606363;font-size:11px;min-width:30px;text-align:right">%${pct}</span>
+    return `<div class="chart-legend-row">
+      <i class="chart-legend-swatch" style="--series-color:${d.color}"></i>
+      <span class="chart-legend-label">${d.label}</span>
+      <strong class="chart-legend-value">${typeof d.val === 'number' ? d.val.toLocaleString('tr-TR',{minimumFractionDigits:1,maximumFractionDigits:2}) : d.val} <small>${unit}</small></strong>
+      <span class="chart-legend-pct">%${pct}</span>
     </div>`;
   }).join('');
 }
@@ -1907,11 +2375,11 @@ function drawPieDurak(){
   if(!wrap) return;
 
   const NEDEN_COLORS = {
-    'SU KESİNTİSİ':             '#1d4f8f',
-    'SU SEVİYESİ YÜKSELMESİ':   '#0d9488',
-    'PATLATMA':                 '#b91c1c',
-    'DUMAN':                    '#231f20',
-    'ELEKTRİK KESİNTİSİ':       '#f47721',
+    'SU KESİNTİSİ':             '#5c5e62',
+    'SU SEVİYESİ YÜKSELMESİ':   '#a2a3a5',
+    'PATLATMA':                 '#e82127',
+    'DUMAN':                    '#171a20',
+    'ELEKTRİK KESİNTİSİ':       '#e82127',
     'DİĞER':                    '#96999b',
   };
 
@@ -1932,18 +2400,11 @@ function drawPieDurak(){
 
   const svg = makeSvgDonut(data, toplam, toplam > 0 ? toplam+'dk' : '—', (toplam/60).toFixed(2)+' saat', 240);
 
-  const legend = data.length > 0 ? data.map(d => {
-    const say = ayDurak.filter(r => (r.neden||'DİĞER') === d.label).length;
-    const pct = toplam > 0 ? Math.round(d.val/toplam*100) : 0;
-    return `<div style="display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid #f0f0f0;">
-      <div style="width:12px;height:12px;border-radius:50%;background:${d.color};flex-shrink:0;box-shadow:0 1px 3px rgba(0,0,0,0.15)"></div>
-      <span style="color:#424245;flex:1;font-size:11px;font-weight:500">${d.label}</span>
-      <span style="color:#231f20;font-weight:700;font-size:12px">${d.val}<span style="color:#606363;font-weight:400;font-size:10px"> dk</span></span>
-      <span style="color:#606363;font-size:11px;min-width:28px;text-align:right">%${pct}</span>
-    </div>`;
-  }).join('') : '<p style="color:#606363;font-size:12px;text-align:center;padding:12px">Bu ay duraklama kaydı yok</p>';
+  const legend = data.length > 0
+    ? makeLegend(data, toplam, 'dk')
+    : '<p class="ozet-empty">Bu ay duraklama kaydı yok</p>';
 
-  wrap.innerHTML = svg + `<div style="width:100%;max-width:240px">${legend}</div>`;
+  wrap.innerHTML = svg + `<div class="chart-legend">${legend}</div>`;
 
   // Duraklama özet tablosunu da güncelle
   const tb = document.getElementById('durak-ozet-tbody');
@@ -2053,7 +2514,7 @@ function drawPie(){
   if(!wrap) return;
 
   const { bas, bit, ayMod } = zamanFiltreTarihler();
-  const data = MAKINELER.map(m => {
+  const data = MAKINELER.map((m,index) => {
     let val = 0;
     if(ayMod){
       val = makineAyMetraj(m, aktifAy);
@@ -2062,7 +2523,7 @@ function drawPie(){
         .filter(r=>r.makine===m && r.tarih && r.tarih>=bas && r.tarih<=bit)
         .reduce((s,r)=>s+(parseFloat(r.s1)||0)+(parseFloat(r.s2)||0)+(parseFloat(r.s3)||0),0);
     }
-    return { label: m, val, color: MAKINE_RENK[m] || '#96999b' };
+    return { label: m, val, color: chartSeriesColor(index) };
   }).filter(d => d.val > 0);
 
   const toplam = data.reduce((s,d) => s+d.val, 0);
@@ -3086,7 +3547,7 @@ function renderDurakBolge(){
   }).filter(d=>d.val>0);
 
   // Neden bazlı duraklama
-  const NEDEN_COLORS={'SU KESİNTİSİ':'#1d4f8f','SU SEVİYESİ YÜKSELMESİ':'#0d9488','PATLATMA':'#b91c1c','DUMAN':'#231f20','ELEKTRİK KESİNTİSİ':'#f47721','DİĞER':'#96999b'};
+  const NEDEN_COLORS={'SU KESİNTİSİ':'#5c5e62','SU SEVİYESİ YÜKSELMESİ':'#a2a3a5','PATLATMA':'#e82127','DUMAN':'#171a20','ELEKTRİK KESİNTİSİ':'#393c41','DİĞER':'#d0d1d2'};
   const nedenMap={};
   ayDurak.forEach(d=>{ const n=normalizeDuraklamaNedeni(d.neden)||'DİĞER'; nedenMap[n]=(nedenMap[n]||0)+(parseFloat(d.dk)||0); });
   const nedenData = Object.entries(nedenMap).map(([n,dk])=>({label:n,val:dk,color:NEDEN_COLORS[n]||'#96999b'})).filter(d=>d.val>0).sort((a,b)=>b.val-a.val);
@@ -3155,7 +3616,7 @@ function drawDurakTrend(){
   const barW = Math.max(4, CW/sonGun*0.6);
   gunler.forEach(g=>{
     const x=xP(g), dk=gunMap[g], h=(dk/maxDk)*CH;
-    ctx.fillStyle = dk>120?'#231f20':dk>60?'#f47721':'#6f6045';
+    ctx.fillStyle = dk>120?'#e82127':dk>60?'#393c41':'#74767a';
     ctx.fillRect(x-barW/2, yP(dk), barW, h);
   });
 
@@ -3174,7 +3635,7 @@ const CEYREK_AYLAR = {
   'Q4': ['10','11','12'],
 };
 const CEYREK_LABEL = {'Q1':'1. Çeyrek (Ocak-Mart)','Q2':'2. Çeyrek (Nisan-Haziran)','Q3':'3. Çeyrek (Temmuz-Eylül)','Q4':'4. Çeyrek (Ekim-Aralık)'};
-const CEYREK_RENK  = {'Q1':'#e9cd53','Q2':'#4f7d32','Q3':'#f47721','Q4':'#1d4f8f'};
+const CEYREK_RENK  = {'Q1':'#171a20','Q2':'#393c41','Q3':'#5c5e62','Q4':'#a2a3a5'};
 
 function loadButce(){
   // Firebase'den load() ile gelen data içinden çek
@@ -5164,10 +5625,10 @@ function renderOzetMakine(rows){
     wrap.innerHTML = '<div class="ozet-empty">Seçili dönem için makine performans verisi yok.</div>';
     return;
   }
-  wrap.innerHTML = `<div class="ozet-machine-list">${sorted.map(r => {
+  wrap.innerHTML = `<div class="ozet-machine-list">${sorted.map((r,index) => {
     const pct = Math.round((r.metraj/maxMetraj)*100);
     const status = r.durak > 180 ? ['warn','Duraklama'] : r.verim >= 35 ? ['good','İyi'] : r.metraj > 0 ? ['idle','Takip'] : ['idle','Veri yok'];
-    return `<div class="ozet-machine-row" style="--m-color:${r.color}">
+    return `<div class="ozet-machine-row" style="--m-color:${chartSeriesColor(index)}">
       <div>
         <div class="ozet-machine-name">${esc(r.m)}</div>
         <div class="ozet-machine-state">${r.aktif} aktif / ${r.tamam} tamamlanan</div>
@@ -5193,9 +5654,9 @@ function renderOzetMetrajChart(rows){
     wrap.innerHTML = '<div class="ozet-empty">Seçili dönem için metraj grafiği oluşturacak veri yok.</div>';
     return;
   }
-  wrap.innerHTML = `<div class="ozet-machine-chart">${sorted.map(r => {
+  wrap.innerHTML = `<div class="ozet-machine-chart">${sorted.map((r,index) => {
     const w = Math.max(r.metraj ? 4 : 0, Math.round(r.metraj / max * 100));
-    return `<div class="ozet-machine-chart-row" style="--row-color:${r.color};--w:${w}%">
+    return `<div class="ozet-machine-chart-row" style="--row-color:${chartSeriesColor(index)};--w:${w}%" title="${esc(r.m)}: ${ozetFmt(r.metraj,1)} metre">
       <div class="ozet-machine-chart-name">${esc(r.m)}</div>
       <div class="ozet-machine-chart-track"><i></i></div>
       <div class="ozet-machine-chart-val">${ozetFmt(r.metraj,1)} m</div>
@@ -5225,7 +5686,7 @@ function renderOzetInsights(rows, period){
 function renderOzetDurak(period){
   const wrap = document.getElementById('ozet-durak-wrap');
   if(!wrap) return;
-  const colors = {'SU KESİNTİSİ':'#1d4f8f','SU SEVİYESİ YÜKSELMESİ':'#0d9488','PATLATMA':'#b91c1c','DUMAN':'#231f20','ELEKTRİK KESİNTİSİ':'#f47721','DİĞER':'#96999b'};
+  const colors = {'SU KESİNTİSİ':'#5c5e62','SU SEVİYESİ YÜKSELMESİ':'#a2a3a5','PATLATMA':'#e82127','DUMAN':'#171a20','ELEKTRİK KESİNTİSİ':'#393c41','DİĞER':'#d0d1d2'};
   const map = {};
   (db.duraklamalar || []).filter(d => ozetInPeriod(d.tarih, period)).forEach(d => {
     const n = normalizeDuraklamaNedeni(d.neden) || 'DİĞER';
@@ -5248,7 +5709,7 @@ function renderOzetDurak(period){
     const y=PAD_T+plotH*(1-r);
     grid+=`<line x1="${PAD_L}" y1="${y}" x2="${PAD_L+plotW}" y2="${y}" stroke="#e8ebef" stroke-width="1"/>`;
     grid+=`<text x="${PAD_L-10}" y="${y+4}" text-anchor="end" font-size="10" fill="#667085">${ozetFmt(maxVal*r,0)}</text>`;
-    grid+=`<text x="${PAD_L+plotW+10}" y="${y+4}" text-anchor="start" font-size="10" fill="#1d4f8f">${Math.round(r*100)}%</text>`;
+    grid+=`<text x="${PAD_L+plotW+10}" y="${y+4}" text-anchor="start" font-size="10" fill="#5c5e62">${Math.round(r*100)}%</text>`;
   });
   data.forEach((d,i)=>{
     const x=PAD_L+i*(slotW+gap)+(slotW-barW)/2;
@@ -5258,14 +5719,14 @@ function renderOzetDurak(period){
     cumulative+=d.val;
     const cumulativePct=cumulative/total*100;
     const pointY=PAD_T+plotH*(1-cumulativePct/100);
-    const color=i===0?'#8a7753':i===1?'#b8a46f':'#d5c9a9';
-    bars+=`<rect x="${x}" y="${y}" width="${barW}" height="${Math.max(height,2)}" rx="5" fill="${color}"><title>${esc(d.label)}: ${ozetFmt(d.val,0)} dk</title></rect>`;
+    const color=i===0?'#3e6ae1':i===1?'#5c5e62':'#a2a3a5';
+    bars+=`<rect class="chart-bar" x="${x}" y="${y}" width="${barW}" height="${Math.max(height,2)}" rx="6" fill="${color}" tabindex="0"><title>${esc(d.label)}: ${ozetFmt(d.val,0)} dk</title></rect>`;
     bars+=`<text x="${cx}" y="${Math.max(PAD_T+12,y-8)}" text-anchor="middle" font-size="10" fill="#344054" font-weight="700">${ozetFmt(d.val,0)}</text>`;
     bars+=`<text x="${cx}" y="${H-PAD_B+18}" text-anchor="end" transform="rotate(-35 ${cx} ${H-PAD_B+18})" font-size="10" fill="#344054"><title>${esc(d.label)}</title>${esc(d.label.length>20?d.label.slice(0,18)+'…':d.label)}</text>`;
     points.push({x:cx,y:pointY,pct:cumulativePct,label:d.label});
   });
   const paretoLine=points.map((p,i)=>`${i?'L':'M'} ${p.x} ${p.y}`).join(' ');
-  const paretoPoints=points.map(p=>`<circle cx="${p.x}" cy="${p.y}" r="4" fill="#1d4f8f" stroke="#fff" stroke-width="2"><title>${esc(p.label)} · kümülatif %${Math.round(p.pct)}</title></circle>`).join('');
+  const paretoPoints=points.map(p=>`<circle cx="${p.x}" cy="${p.y}" r="4" fill="#e82127" stroke="#fff" stroke-width="2"><title>${esc(p.label)} · kümülatif %${Math.round(p.pct)}</title></circle>`).join('');
   wrap.innerHTML=`<div class="ozet-pareto-legend" aria-label="Grafik açıklaması">
       <span><i class="ozet-pareto-bar-key"></i>Duraklama süresi (dk)</span>
       <span><i class="ozet-pareto-line-key"></i>Kümülatif oran</span>
@@ -5275,7 +5736,7 @@ function renderOzetDurak(period){
         <title>Duraklama nedenleri Pareto analizi</title>
         <desc>Nedenler toplam duraklama süresine göre sıralanmıştır. Çizgi kümülatif yüzdeyi gösterir.</desc>
         ${grid}${bars}
-        <path d="${paretoLine}" fill="none" stroke="#1d4f8f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="${paretoLine}" fill="none" stroke="#e82127" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
         ${paretoPoints}
       </svg>
     </div>`;
@@ -5319,7 +5780,7 @@ function renderOzetPage(){
 }
 
 // ── Profesyonel SVG bar yardımcısı ──────────────────────────
-function _svgChart({W, H, PAD_L=52, PAD_T=16, PAD_B=44, data, maxVal, barW, gap, labels, showVal=true, accent='#e9cd53'}){
+function _svgChart({W, H, PAD_L=52, PAD_T=16, PAD_B=44, data, maxVal, barW, gap, labels, showVal=true, accent='#393c41'}){
   // data: [{x, val, color, label2?}]
   let grid='', yTicks='', bars='';
   const CH = H - PAD_T - PAD_B;
@@ -5418,15 +5879,15 @@ function drawOzetYillik(yil){
     return `<line x1="${PAD_L}" y1="${y}" x2="${W-PAD_R}" y2="${y}" stroke="#e8ebef" stroke-width="1"/>
       <text x="${PAD_L-12}" y="${y+4}" text-anchor="end" font-size="10" fill="#667085">${ozetFmt(value,0)}</text>`;
   }).join('');
-  const selectedBands=months.map((m,i)=>m.active?`<rect x="${xAt(i)-17}" y="${PAD_T}" width="34" height="${plotH}" rx="4" fill="#e9cd53" opacity=".16"/>`:'').join('');
+  const selectedBands=months.map((m,i)=>m.active?`<rect x="${xAt(i)-17}" y="${PAD_T}" width="34" height="${plotH}" rx="4" fill="#171a20" opacity=".08"/>`:'').join('');
   const linePath=months.map((m,i)=>`${i?'L':'M'} ${xAt(i)} ${yAt(m.val)}`).join(' ');
   const areaPath=`${linePath} L ${xAt(months.length-1)} ${PAD_T+plotH} L ${xAt(0)} ${PAD_T+plotH} Z`;
   const points=months.map((m,i)=>{
     const x=xAt(i),y=yAt(m.val),highlight=m.active;
     const label=m.val?`<text x="${x}" y="${Math.max(PAD_T+12,y-11)}" text-anchor="middle" font-size="9" fill="#344054" font-weight="${highlight?700:500}">${ozetFmt(m.val,0)}</text>`:'';
-    return `${label}<circle cx="${x}" cy="${y}" r="${highlight?5:3.5}" fill="${highlight?'#4f7d32':'#fff'}" stroke="#8a7753" stroke-width="2"><title>${m.label}: ${ozetFmt(m.val,1)} m${highlight?' · seçili dönem':''}</title></circle>`;
+    return `${label}<circle class="chart-point" cx="${x}" cy="${y}" r="${highlight?5:3.5}" fill="${highlight?'#3e6ae1':'#fff'}" stroke="#3e6ae1" stroke-width="2" tabindex="0"><title>${m.label}: ${ozetFmt(m.val,1)} m${highlight?' · seçili dönem':''}</title></circle>`;
   }).join('');
-  const xLabels=months.map((m,i)=>`<text x="${xAt(i)}" y="${H-14}" text-anchor="middle" font-size="10" fill="${m.active?'#685637':'#667085'}" font-weight="${m.active?700:500}">${m.label.slice(0,3)}</text>`).join('');
+  const xLabels=months.map((m,i)=>`<text x="${xAt(i)}" y="${H-14}" text-anchor="middle" font-size="10" fill="${m.active?'#3e6ae1':'#667085'}" font-weight="${m.active?700:500}">${m.label.slice(0,3)}</text>`).join('');
   const periodNote=highlightPeriod?'Vurgulanan aylar seçili rapor dönemidir':'Aylık değerlerdir; cari ay henüz tamamlanmamış olabilir.';
   wrap.innerHTML=`<div class="ozet-year-legend"><span><i></i>Aylık gerçekleşen metraj (m)</span><small>${periodNote}</small></div>
     <div class="ozet-year-scroll">
@@ -5434,8 +5895,9 @@ function drawOzetYillik(yil){
         <title>${yil} aylık delgi metrajı</title>
         <desc>Aylık toplam delgi metre cinsinden gösterilir. Rapor dönemine dahil aylar vurgulanmıştır.</desc>
         ${selectedBands}${grid}
-        <path d="${areaPath}" fill="#8a7753" opacity=".05"/>
-        <path d="${linePath}" fill="none" stroke="#8a7753" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <defs><linearGradient id="year-area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3e6ae1" stop-opacity=".22"/><stop offset="1" stop-color="#3e6ae1" stop-opacity="0"/></linearGradient></defs>
+        <path d="${areaPath}" fill="url(#year-area)"/>
+        <path d="${linePath}" fill="none" stroke="#3e6ae1" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
         ${points}${xLabels}
       </svg>
     </div>`;
@@ -5446,8 +5908,8 @@ function drawOzetMakCeyrek(yil){
   if(!wrap) return;
 
   const qs=['Q1','Q2','Q3','Q4'];
-  const mData=MAKINELER.map(m=>({
-    m, color:MAKINE_RENK[m]||'#96999b',
+  const mData=MAKINELER.map((m,index)=>({
+    m, color:chartSeriesColor(index),
     vals:qs.map(q=>getCeyrekMetraj(q,yil))
   })).filter(d=>d.vals.some(v=>v>0));
 
@@ -6075,6 +6537,10 @@ function renderAll(){
     buildMakPages(); renderMak(aktifMakine);
   }
   if(document.getElementById('page-durak').classList.contains('active')) renderDurak();
+  if(document.getElementById('page-machines')?.classList.contains('active')){
+    renderMachineDetail(window.selectedDetailMachine||MAKINELER[0]);
+  }
+  renderNotifications();
 }
 
 // ── KLAVYE ──────────────────────────────────────────────────
@@ -6084,6 +6550,7 @@ document.addEventListener('keydown',e=>{
 
 // module scope → global (onclick için)
 window.goPage       = goPage;
+window.openMachineFromMega = openMachineFromMega;
 window.goMak        = goMak;
 window.goMakTumu    = goMakTumu;
 window.toggleDropdown = toggleDropdown;
@@ -6418,7 +6885,7 @@ function ddh_drawRigLegacy(ctx, rigColor, durum, t) {
   // Beacon ışığı (aktif: titriyor)
   if (isAktif) {
     const bAlpha = 0.5 + Math.sin(t * 3.5) * 0.4;
-    ctx.fillStyle = '#e9cd53';
+    ctx.fillStyle = '#393c41';
     ctx.globalAlpha = bAlpha;
     ctx.beginPath(); ctx.arc(55, 2.5, 3, 0, PI*2); ctx.fill();
     // Halo
@@ -6618,10 +7085,10 @@ function ddh_drawRigLegacy(ctx, rigColor, durum, t) {
     // Arka plan
     ctx.fillStyle = 'rgba(138,119,83,0.14)';
     ctx.beginPath(); ctx.arc(84, 20, 11, 0, PI*2); ctx.fill();
-    ctx.strokeStyle = '#8a7753'; ctx.lineWidth = 1.1;
+    ctx.strokeStyle = '#393c41'; ctx.lineWidth = 1.1;
     ctx.beginPath(); ctx.arc(84, 20, 11, 0, PI*2); ctx.stroke();
     // Pause çubukları
-    ctx.fillStyle = '#8a7753';
+    ctx.fillStyle = '#393c41';
     ddh_roundRect(ctx, 80.5, 14, 3.5, 12, 1.5); ctx.fill();
     ddh_roundRect(ctx, 86, 14, 3.5, 12, 1.5); ctx.fill();
     ctx.restore();
@@ -6965,10 +7432,10 @@ function ddh_drawRig(ctx, rigColor, durum, t) {
     const x = 86, y = 20;
     ctx.fillStyle = isDurak ? 'rgba(138,119,83,.13)' : 'rgba(100,108,128,.10)';
     ctx.beginPath(); ctx.arc(x, y, 11, 0, PI * 2); ctx.fill();
-    ctx.strokeStyle = isDurak ? '#8a7753' : 'rgba(100,108,128,.42)';
+    ctx.strokeStyle = isDurak ? '#e82127' : 'rgba(100,108,128,.42)';
     ctx.lineWidth = 1.1;
     ctx.beginPath(); ctx.arc(x, y, 11, 0, PI * 2); ctx.stroke();
-    ctx.fillStyle = isDurak ? '#8a7753' : 'rgba(100,108,128,.58)';
+    ctx.fillStyle = isDurak ? '#e82127' : 'rgba(100,108,128,.58)';
     if (isDurak) {
       ddh_roundRect(ctx, x - 4.2, y - 5.8, 3.2, 11.6, 1.3); ctx.fill();
       ddh_roundRect(ctx, x + 1.2, y - 5.8, 3.2, 11.6, 1.3); ctx.fill();
