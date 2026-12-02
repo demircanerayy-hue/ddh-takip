@@ -17,21 +17,26 @@ Keep app.js as the integration shell while moving one module at a time.
 
 ## Hakediş approval email pilot
 
-The review action uses a Firebase callable function in `functions/` to send a
-single Outlook email to the configured test mailbox. The email link opens the
-app's “Kontrol Bekliyor” list after the reviewer signs in. A failed email send
-does not move the hakediş into the review state.
+The review action uses a Firebase callable function in `functions/` and
+Microsoft Graph to send a single Outlook email to the configured test mailbox.
+Basic SMTP authentication is disabled in Exchange Online. The email link opens
+the app's “Kontrol Bekliyor” list after the reviewer signs in. A failed email
+send does not move the hakediş into the review state.
 
 Before enabling the pilot:
 
-1. Confirm that the Firebase project uses the Blaze plan and that SMTP AUTH is
-   enabled for the Microsoft 365 mailbox.
-2. From the `functions/` directory, install dependencies with `npm install`.
-3. Copy `functions/.env.example` to `functions/.env.ddh-gumustas`.
-4. Set the Outlook SMTP password as a Firebase secret; do not put it in a
-   source file or commit it:
-   `firebase functions:secrets:set OUTLOOK_SMTP_PASSWORD --project ddh-gumustas`
-5. Deploy the function:
+1. Confirm that the Firebase project uses the Blaze plan.
+2. In Microsoft Entra ID, register a confidential application and grant
+   Microsoft Graph `Mail.Send` **application** permission with tenant-wide
+   admin consent. Restrict the application's mailbox access to the test
+   mailbox according to the organization's Exchange policy.
+3. From the `functions/` directory, install dependencies with `npm install`.
+4. Copy `functions/.env.example` to `functions/.env.ddh-gumustas` and fill in
+   the tenant ID and client ID. Do not commit the local environment file.
+5. Set the Entra application client secret as a Firebase secret; do not put it
+   in a source file or commit it:
+   `firebase functions:secrets:set ENTRA_CLIENT_SECRET --project ddh-gumustas`
+6. Deploy the function:
    `firebase deploy --only functions --project ddh-gumustas`
 
 The initial pilot is restricted to `eray.demircan@gumustasmaden.com.tr` as

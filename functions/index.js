@@ -1,11 +1,12 @@
 const {onCall, HttpsError} = require("firebase-functions/v2/https");
 const {defineSecret, defineString} = require("firebase-functions/params");
 const {initializeApp} = require("firebase-admin/app");
-const nodemailer = require("nodemailer");
 
 initializeApp();
 
-const OUTLOOK_SMTP_PASSWORD = defineSecret("OUTLOOK_SMTP_PASSWORD");
+const ENTRA_CLIENT_SECRET = defineSecret("ENTRA_CLIENT_SECRET");
+const ENTRA_TENANT_ID = defineString("ENTRA_TENANT_ID");
+const ENTRA_CLIENT_ID = defineString("ENTRA_CLIENT_ID");
 const TEST_MAILBOX = defineString("HAKEDIS_TEST_MAILBOX");
 const APP_HOST = "demircanerayy-hue.github.io";
 const APP_PATH = "/ddh-takip/";
@@ -43,15 +44,20 @@ function validatedAppUrl(value) {
 }
 
 exports.sendHakedisApprovalEmail = onCall(
-    {region: "europe-west1", secrets: [OUTLOOK_SMTP_PASSWORD]},
+    {region: "europe-west1", secrets: [ENTRA_CLIENT_SECRET]},
     async (request) => {
       if (!request.auth || !request.auth.token.email) {
         throw new HttpsError("unauthenticated", "Sign in to send this notification.");
       }
       const sender = String(request.auth.token.email).trim().toLowerCase();
       const mailbox = TEST_MAILBOX.value().trim().toLowerCase();
-      if (!mailbox || sender !== mailbox) {
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mailbox) || sender !== mailbox) {
         throw new HttpsError("permission-denied", "This account cannot submit hakediş for review.");
+      }
+      const tenantId = ENTRA_TENANT_ID.value().trim();
+      const clientId = ENTRA_CLIENT_ID.value().trim();
+      if (!tenantId || !clientId) {
+        throw new HttpsError("failed-precondition", "Microsoft Entra application settings are missing.");
       }
 
       const items = request.data && request.data.items;
@@ -114,26 +120,57 @@ exports.sendHakedisApprovalEmail = onCall(
         `Uygulamada kontrol et: ${appUrl}`,
       ].join("\n");
 
-      const transport = nodemailer.createTransport({
-        host: "smtp.office365.com",
-        port: 587,
-        secure: false,
-        requireTLS: true,
-        auth: {user: mailbox, pass: OUTLOOK_SMTP_PASSWORD.value()},
-      });
       try {
-        await transport.sendMail({
-          from: `"DDH Takip" <${mailbox}>`,
-          to: mailbox,
-          subject,
-          text,
-          html,
-        });
+        const tokenResponse = await fetch(
+            `https://login.microsoftonline.com/${encodeURIComponent(tenantId)}/oauth2/v2.0/token`,
+            {
+              method: "POST",
+              headers: {"Content-Type": "application/x-www-form-urlencoded"},
+              body: new URLSearchParams({
+                client_id: clientId,
+                client_secret: ENTRA_CLIENT_SECRET.value(),
+                scope: "https://graph.microsoft.com/.default",
+                grant_type: "client_credentials",
+              }),
+            },
+        );
+        if (!tokenResponse.ok) {
+          console.error("Microsoft Graph token request failed:", tokenResponse.status);
+          throw new Error("Microsoft Graph authentication failed.");
+        }
+        const token = await tokenResponse.json();
+        if (!token.access_token) {
+          throw new Error("Microsoft Graph did not return an access token.");
+        }
+        const mailResponse = await fetch(
+            `https://graph.microsoft.com/v1.0/users/${encodeURIComponent(mailbox)}/sendMail`,
+            {
+              method: "POST",
+              headers: {
+                "Authorization": `Bearer ${token.access_token}`,
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({
+                message: {
+                  subject,
+                  body: {contentType: "HTML", content: html},
+                  toRecipients: [{emailAddress: {address: mailbox}}],
+                  replyTo: [{emailAddress: {address: mailbox}}],
+                },
+                saveToSentItems: true,
+              }),
+            },
+        );
+        if (!mailResponse.ok) {
+          console.error("Microsoft Graph sendMail request failed:", mailResponse.status);
+          throw new Error("Microsoft Graph could not send the approval email.");
+        }
       } catch (error) {
-        console.error("Hakediş Outlook bildirimi gönderilemedi:", error);
-        throw new HttpsError("internal", "Outlook e-postası gönderilemedi. SMTP ayarlarını kontrol edin.");
-      } finally {
-        transport.close();
+        console.error("Hakediş Graph bildirimi gönderilemedi:", error.message);
+        throw new HttpsError(
+            "internal",
+            "Microsoft Graph e-postası gönderilemedi. Entra izinlerini ve yapılandırmayı kontrol edin.",
+        );
       }
       return {sent: true, count: rows.length};
     },

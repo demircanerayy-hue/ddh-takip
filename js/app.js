@@ -5231,17 +5231,54 @@ function renderOzetDurak(period){
     const n = normalizeDuraklamaNedeni(d.neden) || 'DİĞER';
     map[n] = (map[n] || 0) + (parseFloat(d.dk)||0);
   });
-  const data = Object.entries(map).map(([label,val]) => ({label, val, color:colors[label] || '#96999b'})).sort((a,b)=>b.val-a.val);
+  const data = Object.entries(map).map(([label,val]) => ({label, val, color:colors[label] || '#96999b'})).filter(d=>d.val>0).sort((a,b)=>b.val-a.val);
   if(!data.length){
     wrap.innerHTML = '<div class="ozet-empty">Bu dönem duraklama kaydı yok.</div>';
     return;
   }
-  const max = Math.max(...data.map(d=>d.val), 1);
-  wrap.innerHTML = `<div class="ozet-bar-list">${data.map(d => `<div class="ozet-bar-row" style="--bar-color:${d.color}" title="${esc(d.label)} · ${ozetFmt(d.val,0)} dk">
-    <div class="ozet-bar-label">${esc(d.label)}</div>
-    <div class="ozet-bar-track"><i style="width:${Math.round(d.val/max*100)}%"></i></div>
-    <div class="ozet-bar-val">${ozetFmt(d.val,0)} dk</div>
-  </div>`).join('')}</div>`;
+  const total = data.reduce((sum,d)=>sum+d.val,0);
+  const PAD_L=64,PAD_R=68,PAD_T=34,PAD_B=102,plotH=250,gap=12;
+  const slotW=Math.max(82,(960-PAD_L-PAD_R-gap*(data.length-1))/data.length);
+  const plotW=data.length*slotW+(data.length-1)*gap;
+  const W=PAD_L+plotW+PAD_R,H=PAD_T+plotH+PAD_B;
+  const maxVal=Math.max(...data.map(d=>d.val),1),barW=Math.min(56,slotW-14);
+  const ticks=[0,.25,.5,.75,1];
+  let grid='',bars='',points=[],cumulative=0;
+  ticks.forEach(r=>{
+    const y=PAD_T+plotH*(1-r);
+    grid+=`<line x1="${PAD_L}" y1="${y}" x2="${PAD_L+plotW}" y2="${y}" stroke="#e8ebef" stroke-width="1"/>`;
+    grid+=`<text x="${PAD_L-10}" y="${y+4}" text-anchor="end" font-size="10" fill="#667085">${ozetFmt(maxVal*r,0)}</text>`;
+    grid+=`<text x="${PAD_L+plotW+10}" y="${y+4}" text-anchor="start" font-size="10" fill="#1d4f8f">${Math.round(r*100)}%</text>`;
+  });
+  data.forEach((d,i)=>{
+    const x=PAD_L+i*(slotW+gap)+(slotW-barW)/2;
+    const height=plotH*d.val/maxVal;
+    const y=PAD_T+plotH-height;
+    const cx=x+barW/2;
+    cumulative+=d.val;
+    const cumulativePct=cumulative/total*100;
+    const pointY=PAD_T+plotH*(1-cumulativePct/100);
+    const color=i===0?'#8a7753':i===1?'#b8a46f':'#d5c9a9';
+    bars+=`<rect x="${x}" y="${y}" width="${barW}" height="${Math.max(height,2)}" rx="5" fill="${color}"><title>${esc(d.label)}: ${ozetFmt(d.val,0)} dk</title></rect>`;
+    bars+=`<text x="${cx}" y="${Math.max(PAD_T+12,y-8)}" text-anchor="middle" font-size="10" fill="#344054" font-weight="700">${ozetFmt(d.val,0)}</text>`;
+    bars+=`<text x="${cx}" y="${H-PAD_B+18}" text-anchor="end" transform="rotate(-35 ${cx} ${H-PAD_B+18})" font-size="10" fill="#344054"><title>${esc(d.label)}</title>${esc(d.label.length>20?d.label.slice(0,18)+'…':d.label)}</text>`;
+    points.push({x:cx,y:pointY,pct:cumulativePct,label:d.label});
+  });
+  const paretoLine=points.map((p,i)=>`${i?'L':'M'} ${p.x} ${p.y}`).join(' ');
+  const paretoPoints=points.map(p=>`<circle cx="${p.x}" cy="${p.y}" r="4" fill="#1d4f8f" stroke="#fff" stroke-width="2"><title>${esc(p.label)} · kümülatif %${Math.round(p.pct)}</title></circle>`).join('');
+  wrap.innerHTML=`<div class="ozet-pareto-legend" aria-label="Grafik açıklaması">
+      <span><i class="ozet-pareto-bar-key"></i>Duraklama süresi (dk)</span>
+      <span><i class="ozet-pareto-line-key"></i>Kümülatif oran</span>
+    </div>
+    <div class="ozet-pareto-scroll">
+      <svg class="ozet-pareto-svg" style="width:max(100%,${W}px)" viewBox="0 0 ${W} ${H}" role="img" aria-label="Duraklama nedenlerinin süreye göre Pareto grafiği">
+        <title>Duraklama nedenleri Pareto analizi</title>
+        <desc>Nedenler toplam duraklama süresine göre sıralanmıştır. Çizgi kümülatif yüzdeyi gösterir.</desc>
+        ${grid}${bars}
+        <path d="${paretoLine}" fill="none" stroke="#1d4f8f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        ${paretoPoints}
+      </svg>
+    </div>`;
 }
 
 function renderOzetPage(){
@@ -5318,21 +5355,25 @@ function drawButceGerceklesen(yil, butce){
     const sapma = hedef ? gercek - hedef : 0;
     return {q, gercek, hedef, pct, sapma, color:CEYREK_RENK[q]};
   });
+  const scaleMax=Math.max(...data.flatMap(d=>[d.gercek,d.hedef]),1);
   wrap.innerHTML = `<div class="ozet-chart-legend">
-    <span><i class="ozet-real-box"></i>Hedefe göre gerçekleşme oranı</span>
+    <span><i class="ozet-real-box"></i>Gerçekleşen</span>
+    <span><i class="ozet-target-key"></i>Bütçe hedefi</span>
+    <small>Çubukların tamamı aynı metraj ölçeğindedir.</small>
   </div>
   <div class="ozet-budget-chart">${data.map(d => {
-    const gercekPct = d.hedef ? Math.min(100, Math.round(d.gercek / d.hedef * 100)) : 0;
+    const gercekPct = d.gercek / scaleMax * 100;
+    const hedefPct = d.hedef / scaleMax * 100;
     const sapmaCls = !d.hedef ? 'neutral' : d.sapma >= 0 ? 'good' : 'warn';
     const sapmaText = !d.hedef ? 'Bütçe yok' : d.sapma >= 0 ? `+${ozetFmt(d.sapma,0)} m aşım` : `${ozetFmt(Math.abs(d.sapma),0)} m kaldı`;
-    return `<div class="ozet-budget-row" style="--row-color:${d.color};--actual:${gercekPct}%">
+    return `<div class="ozet-budget-row" style="--row-color:${d.color};--actual:${gercekPct}%;--target:${hedefPct}%">
       <div class="ozet-budget-q">
         <strong>${d.q}</strong>
         <span>${CEYREK_LABEL[d.q].replace(d.q,'').replace(/[()]/g,'').trim()}</span>
       </div>
-      <div class="ozet-budget-bar">
+      <div class="ozet-budget-bar ozet-target-chart" role="img" aria-label="${d.q}: gerçekleşen ${ozetFmt(d.gercek,1)} metre, hedef ${d.hedef ? ozetFmt(d.hedef,0)+' metre' : 'belirlenmedi'}">
         <b class="actual"></b>
-        <span>${d.hedef ? `%${d.pct}` : 'Bütçe Yok'}</span>
+        ${d.hedef ? '<i class="target-marker"></i>' : ''}
       </div>
       <div class="ozet-budget-num">
         <strong>${ozetFmt(d.gercek,1)} m</strong>
@@ -5355,29 +5396,49 @@ function drawOzetYillik(yil){
   if(!wrap) return;
 
   const ayAdi=['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'];
-  const QRENK=['#e9cd53','#e9cd53','#e9cd53','#4f7d32','#4f7d32','#4f7d32','#f47721','#f47721','#f47721','#1d4f8f','#1d4f8f','#1d4f8f'];
   const secili = ozetPeriod(yil);
 
   const months=[];
+  const highlightPeriod=secili.months.length<12;
   for(let m=1;m<=12;m++){
     const ay=`${yil}-${String(m).padStart(2,'0')}`;
     const val = (db.gunluk || []).filter(r=>r.tarih&&r.tarih.startsWith(ay)).reduce((s,r)=>s+ozetGunlukMetraj(r),0);
-    months.push({ay, label:ayAdi[m-1], val, color:QRENK[m-1], active:secili.months.includes(ay)});
+    months.push({ay, label:ayAdi[m-1], val, active:highlightPeriod&&secili.months.includes(ay)});
   }
 
-  const maxVal=Math.max(...months.map(m=>m.val),1);
-  const QLegend=['Q1','Q2','Q3','Q4'].map((l,i)=>
-    `<span><i class="ozet-real-box" style="--row-color:${['#e9cd53','#4f7d32','#f47721','#1d4f8f'][i]}"></i>${l}</span>`).join('');
-
-  wrap.innerHTML=`<div class="ozet-chart-legend">${QLegend}</div>
-  <div class="ozet-year-chart">${months.map(m => {
-    const h = Math.max(m.val ? 8 : 2, Math.round(m.val / maxVal * 100));
-    return `<div class="ozet-year-col ${m.active?'active':''}" style="--row-color:${m.color};--h:${h}%">
-      <div class="ozet-year-val">${m.val ? ozetFmt(m.val,0) : ''}</div>
-      <div class="ozet-year-track"><i></i></div>
-      <div class="ozet-year-label">${m.label.slice(0,3)}</div>
+  const W=960,H=330,PAD_L=64,PAD_R=24,PAD_T=28,PAD_B=48;
+  const plotW=W-PAD_L-PAD_R,plotH=H-PAD_T-PAD_B;
+  const maxData=Math.max(...months.map(m=>m.val),0);
+  const maxVal=maxData?Math.ceil(maxData/4)*4:1;
+  const xAt=i=>PAD_L+(plotW*i/(months.length-1));
+  const yAt=v=>PAD_T+plotH-(v/maxVal)*plotH;
+  const ticks=[0,.25,.5,.75,1];
+  const grid=ticks.map(r=>{
+    const y=PAD_T+plotH*(1-r),value=maxVal*r;
+    return `<line x1="${PAD_L}" y1="${y}" x2="${W-PAD_R}" y2="${y}" stroke="#e8ebef" stroke-width="1"/>
+      <text x="${PAD_L-12}" y="${y+4}" text-anchor="end" font-size="10" fill="#667085">${ozetFmt(value,0)}</text>`;
+  }).join('');
+  const selectedBands=months.map((m,i)=>m.active?`<rect x="${xAt(i)-17}" y="${PAD_T}" width="34" height="${plotH}" rx="4" fill="#e9cd53" opacity=".16"/>`:'').join('');
+  const linePath=months.map((m,i)=>`${i?'L':'M'} ${xAt(i)} ${yAt(m.val)}`).join(' ');
+  const areaPath=`${linePath} L ${xAt(months.length-1)} ${PAD_T+plotH} L ${xAt(0)} ${PAD_T+plotH} Z`;
+  const points=months.map((m,i)=>{
+    const x=xAt(i),y=yAt(m.val),highlight=m.active;
+    const label=m.val?`<text x="${x}" y="${Math.max(PAD_T+12,y-11)}" text-anchor="middle" font-size="9" fill="#344054" font-weight="${highlight?700:500}">${ozetFmt(m.val,0)}</text>`:'';
+    return `${label}<circle cx="${x}" cy="${y}" r="${highlight?5:3.5}" fill="${highlight?'#4f7d32':'#fff'}" stroke="#8a7753" stroke-width="2"><title>${m.label}: ${ozetFmt(m.val,1)} m${highlight?' · seçili dönem':''}</title></circle>`;
+  }).join('');
+  const xLabels=months.map((m,i)=>`<text x="${xAt(i)}" y="${H-14}" text-anchor="middle" font-size="10" fill="${m.active?'#685637':'#667085'}" font-weight="${m.active?700:500}">${m.label.slice(0,3)}</text>`).join('');
+  const periodNote=highlightPeriod?'Vurgulanan aylar seçili rapor dönemidir':'Aylık değerlerdir; cari ay henüz tamamlanmamış olabilir.';
+  wrap.innerHTML=`<div class="ozet-year-legend"><span><i></i>Aylık gerçekleşen metraj (m)</span><small>${periodNote}</small></div>
+    <div class="ozet-year-scroll">
+      <svg class="ozet-year-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${yil} yılı için aylık delgi metrajı çizgi grafiği">
+        <title>${yil} aylık delgi metrajı</title>
+        <desc>Aylık toplam delgi metre cinsinden gösterilir. Rapor dönemine dahil aylar vurgulanmıştır.</desc>
+        ${selectedBands}${grid}
+        <path d="${areaPath}" fill="#8a7753" opacity=".05"/>
+        <path d="${linePath}" fill="none" stroke="#8a7753" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+        ${points}${xLabels}
+      </svg>
     </div>`;
-  }).join('')}</div>`;
 }
 
 function drawOzetMakCeyrek(yil){
