@@ -630,529 +630,155 @@
 
       ctx.save();ctx.beginPath();ctx.rect(0,0,LOGICAL_W,LOGICAL_H);ctx.clip();
 
-      this.drawLightCone(ctx);
-      this.drawMudPit(ctx);
-      this.drawCores(ctx);
-      this.drawSuctionHose(ctx);
-      this.drawCrawler(ctx);
-      this.drawBody(ctx);
-      this.drawCylinder(ctx);
-      this.drawMast(ctx);
-      this.drawDeliveryHose(ctx);
-      this.drawHoleString(ctx);
-      this.drawReturnFlow(ctx);
-      this.drawEffects(ctx);
-      this.drawOperator(ctx);
-
-
+      this.drawIsometricRig(ctx);
       this.drawHUD(ctx);
       ctx.restore();
     }
 
-    mastTransform(ctx) {
-      ctx.translate(BASE_X + this.walkX, BASE_Y);
-      ctx.rotate(this.mastAngleDeg() * RAD);
-    }
-    walkBob() {
-      const walking = this.opPhase === "walkout" || this.opPhase === "walkin";
-      return walking ? Math.sin(this.walkX * 0.45) * 0.7 : 0;
-    }
-
-    drawLightCone(ctx) {
-      if (this.status === "pasif" || this.erect < 0.97) return;
-      if (["lower", "walkout", "walkin"].includes(this.opPhase)) return;
-      const L = this.curMastLen();
-      ctx.save();
-      this.mastTransform(ctx);
-      const flicker = this.status === "aktif" ? 0.1 + Math.sin(this.time * 7.3) * 0.015 : 0.06;
-      const g = ctx.createLinearGradient(0, -L + 14, 0, 0);
-      g.addColorStop(0, `rgba(245,217,138,${flicker + 0.05})`);
-      g.addColorStop(1, "rgba(245,217,138,0)");
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.moveTo(6, -L + 14);
-      ctx.lineTo(40, 2);
-      ctx.lineTo(-34, 2);
-      ctx.lineTo(2, -L + 14);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
-      const pool = ctx.createRadialGradient(BASE_X, BASE_Y + 2, 2, BASE_X, BASE_Y + 2, 40);
-      pool.addColorStop(0, `rgba(245,217,138,${this.status === "aktif" ? 0.12 : 0.06})`);
-      pool.addColorStop(1, "rgba(245,217,138,0)");
-      ctx.fillStyle = pool;
-      ctx.beginPath();
-      ctx.ellipse(BASE_X, BASE_Y + 2, 40, 9, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    /* --- çamur sistemi --- */
-    drawMudPit(ctx) {
-      const drilling = this.isDrilling();
-      const lvlY = PIT.y + 3.5;
-      const amp = drilling ? 0.8 : 0.25;
-      // sıvı yüzeyi (dalgalı)
-      const g = ctx.createLinearGradient(0, lvlY, 0, PIT.y + PIT.h);
-      g.addColorStop(0, "#7ca3a4");
-      g.addColorStop(1, "#3f6b76");
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.moveTo(PIT.x + 1.5, lvlY);
-      for (let x = 0; x <= PIT.w - 3; x += 3) {
-        const wy = lvlY + Math.sin(this.time * 2.4 + x * 0.5) * amp;
-        ctx.lineTo(PIT.x + 1.5 + x, wy);
-      }
-      ctx.lineTo(PIT.x + PIT.w - 1.5, PIT.y + PIT.h - 1.5);
-      ctx.lineTo(PIT.x + 1.5, PIT.y + PIT.h - 1.5);
-      ctx.closePath();
-      ctx.fill();
-      // yüzey parlaması
-      ctx.strokeStyle = "rgba(220,190,140,.18)";
-      ctx.lineWidth = 0.8;
-      ctx.beginPath();
-      ctx.moveTo(PIT.x + 2, lvlY);
-      ctx.lineTo(PIT.x + PIT.w - 2, lvlY + Math.sin(this.time * 2.4 + 4) * amp);
-      ctx.stroke();
-      // kabarcık
-      if (drilling && Math.sin(this.time * 3.7) > 0.93) {
-        ctx.strokeStyle = "rgba(220,190,140,.3)";
-        ctx.beginPath();
-        ctx.arc(PIT.x + 8 + (this.time * 7) % (PIT.w - 16), lvlY + 2, 1.2, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-    }
-
-    drawSuctionHose(ctx) {
-      if (["lower","walkout","walkin","raise"].includes(this.opPhase) || this.status === "pasif") return;
-      // havuz → makine pompası (emiş hattı)
-      const w = this.v.bodyW + 14;
-      const x0 = 96 - w / 2 + 14 + this.walkX;
-      ctx.strokeStyle = "#262e3d";
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(PIT.x + 6, PIT.y + 4);
-      ctx.quadraticCurveTo(PIT.x + 16, 238, x0 + 8, 212);
-      ctx.stroke();
-      ctx.strokeStyle = "rgba(255,255,255,.07)";
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(PIT.x + 6, PIT.y + 3);
-      ctx.quadraticCurveTo(PIT.x + 16, 237, x0 + 8, 211);
-      ctx.stroke();
-    }
-
-    drawDeliveryHose(ctx) {
-      // pompa → delici kafa (basma hattı), kafayla birlikte hareket eder
-      if (this.erect < 0.5 || ["lower","walkout","walkin"].includes(this.opPhase)) return;
-      const hw = this.headWorld();
-      const w = this.v.bodyW + 14;
-      const x0 = 96 - w / 2 + 14 + this.walkX;
-      const drilling = this.isDrilling();
-      const jit = drilling ? Math.sin(this.time * 21) * 1.4 : 0;
-      const cx = (x0 + 24 + hw.x) / 2 + 14 + jit;
-      const cy = Math.max(hw.y, 168) + 26;
-      ctx.strokeStyle = "#2e3a4d";
-      ctx.lineWidth = 2.6;
-      ctx.beginPath();
-      ctx.moveTo(x0 + 22, 172);
-      ctx.quadraticCurveTo(cx, cy, hw.x + 4, hw.y + 2);
-      ctx.stroke();
-      ctx.strokeStyle = "rgba(126,184,216,.25)";
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(x0 + 22, 171);
-      ctx.quadraticCurveTo(cx, cy - 1, hw.x + 4, hw.y + 1);
-      ctx.stroke();
-    }
-
-    drawReturnFlow(ctx) {
-      if (!this.isDrilling()) return;
-      // kuyudan dönen kırıntılı su — kanal boyunca damlalar
-      const p0 = { x: BASE_X - 6, y: BASE_Y + 1 };
-      const pc = { x: 52, y: 250 };
-      const p1 = { x: PIT.x + PIT.w - 2, y: PIT.y + 4 };
-      for (const t of this.flow) {
-        const a = lerp(p0.x, pc.x, t), b = lerp(pc.x, p1.x, t);
-        const x = lerp(a, b, t);
-        const ay = lerp(p0.y, pc.y, t), by = lerp(pc.y, p1.y, t);
-        const y = lerp(ay, by, t);
-        ctx.fillStyle = "rgba(150,120,80,.55)";
-        ctx.beginPath();
-        ctx.ellipse(x, y, 1.8, 1.1, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-
-    drawCores(ctx) {
-      for (let i = 0; i < Math.min(this.coreCount, 6); i++) {
-        const g = ctx.createLinearGradient(0, TRAY.y + 2, 0, TRAY.y + 9);
-        g.addColorStop(0, "#e8c97e");
-        g.addColorStop(1, "#8a6b38");
-        ctx.fillStyle = g;
-        rr(ctx, TRAY.x + 2 + i * (TRAY.w / 6), TRAY.y + 2.5, 4.4, 7, 2);
-        ctx.fill();
-      }
-    }
-
-    drawCrawler(ctx) {
-      const w=this.v.bodyW+14,x0=96-w/2+14;
-      const walking=["walkout","walkin"].includes(this.opPhase);
-      ctx.save();ctx.translate(this.walkX,this.walkBob());
-      const shadow=ctx.createRadialGradient(x0+w/2,240,2,x0+w/2,240,w*.6);shadow.addColorStop(0,"rgba(10,23,28,.35)");shadow.addColorStop(1,"rgba(10,23,28,0)");
-      ctx.fillStyle=shadow;ctx.beginPath();ctx.ellipse(x0+w/2,240,w*.7,8,0,0,Math.PI*2);ctx.fill();
-      box(ctx,x0+8,210,w-5,21,10,"#293d46");
-      box(ctx,x0,216,w,24,11,"#17262e");box(ctx,x0+3,219,w-6,18,8,"#40545d");box(ctx,x0+5,220,w-10,15,7,"#243942");
-      const shift=walking?((this.walkX*1.6)%7+7)%7:0;
-      ctx.save();rr(ctx,x0,216,w,24,11);ctx.clip();
-      for(let x=x0-7-shift;x<x0+w+7;x+=7) {
-        line(ctx,[[x,217],[x+2,220]],"#70828a",1.2);line(ctx,[[x,237],[x+2,240]],"#536771",1.1);
-      }ctx.restore();
-      for(let i=0;i<6;i++) {
-        const x=x0+11+i*(w-22)/5;ctx.fillStyle="#5f737c";ctx.beginPath();ctx.arc(x,228,6.8,0,Math.PI*2);ctx.fill();
-        ctx.fillStyle="#344b56";ctx.beginPath();ctx.arc(x,228,4.9,0,Math.PI*2);ctx.fill();
-        ctx.save();ctx.translate(x,228);ctx.rotate(walking?this.walkX*.25:0);
-        for(let j=0;j<4;j++){ctx.rotate(Math.PI/2);line(ctx,[[2,0],[4,0]],"#8ea0a7",.7);}bolt(ctx,0,0,1.7);ctx.restore();
-      }
-      // Retracting stabilizer feet.
-      const extension=this.erectEase()*15;
-      for(const x of [x0+2,x0+w-2]) {
-        box(ctx,x-2,207,4,10,1,"#2b414c");line(ctx,[[x,214],[x,218+extension]],"#9bafb7",2);
-        box(ctx,x-6,217+extension,12,3,1,"#263942");
-      }
-      ctx.restore();
-    }
-
-    drawBody(ctx) {
-      const accent=this.opts.color,w=this.v.bodyW,x0=96-w/2+14,off=this.status==="pasif";
-      ctx.save();ctx.translate(this.walkX,this.walkBob());
-      // Chassis depth, steel steps and bevelled engine enclosure.
-      poly(ctx,[[x0-2,206],[x0+8,201],[x0+w+8,201],[x0+w+3,214],[x0-2,216]],"#223641");
-      box(ctx,x0-2,207,w+6,8,2,"#3d525b");line(ctx,[[x0+2,208],[x0+w,208]],"#7f959d",.8);
-      const body=ctx.createLinearGradient(0,167,0,205);body.addColorStop(0,shade(accent,off?.72:1.15));body.addColorStop(.5,shade(accent,off?.58:.96));body.addColorStop(1,shade(accent,off?.4:.7));
-      box(ctx,x0+27,169,w-29,35,3,body);
-      poly(ctx,[[x0+27,169],[x0+34,163],[x0+w+5,163],[x0+w-2,169]],shade(accent,1.24));
-      poly(ctx,[[x0+w-2,169],[x0+w+5,163],[x0+w+5,199],[x0+w-2,204]],shade(accent,.55));
-      box(ctx,x0+34,175,26,22,2,"#21343f");
-      for(let y=178;y<195;y+=3)line(ctx,[[x0+37,y],[x0+57,y]],"#526b75",1);
-      for(const x of [x0+29,x0+w-6])for(const y of [172,201])bolt(ctx,x,y,.9);
-      line(ctx,[[x0+65,172],[x0+65,201]],colA("#0e1e28",.3),.7);
-      box(ctx,x0+68,177,11,2,.8,"#334853");
-      ctx.font = "800 5.5px system-ui, sans-serif";
-      label(ctx,fitText(ctx,this.opts.machineName,w-68),x0+69,194,5.5,shade(accent,.3),800);
-      box(ctx,x0+29,199,w-33,3,0,"#253840");
-      for(let x=x0+34;x<x0+w-5;x+=8)poly(ctx,[[x,199],[x+3,199],[x+1,202],[x-2,202]],"#d1b85c");
-      // Operator station, emergency stop and valve bank.
-      box(ctx,x0+3,179,22,23,2,"#324b58");poly(ctx,[[x0+3,179],[x0+8,174],[x0+29,174],[x0+25,179]],"#536e7a");
-      box(ctx,x0+6,181,8,6,1,off?"#263941":"#6bc4cb");
-      line(ctx,[[x0+8,184],[x0+9,183],[x0+11,185],[x0+12,182]],"#163c48",.65);
-      for(let i=0;i<3;i++){line(ctx,[[x0+7+i*6,194],[x0+7+i*6,188]],"#9fb3bb",.9);bolt(ctx,x0+7+i*6,188,1.5);}
-      ctx.fillStyle="#ea6b57";ctx.beginPath();ctx.arc(x0+20,183,1.6,0,Math.PI*2);ctx.fill();
-      box(ctx,x0+6,202,19,3,1,"#778c94");box(ctx,x0+8,210,18,2,1,"#82979d");
-      // Pump + hydraulic lines.
-      box(ctx,x0+29,206,17,8,2,"#20343e");const pst=this.isDrilling()?Math.sin(this.time*14)*2:0;
-      box(ctx,x0+33+pst,208,5,4,1,"#9faeb4");
-      for(let i=0;i<3;i++)line(ctx,[[x0+18+i*2,199],[x0+20+i*2,205],[x0+29,207+i]],"#182f3c",.7);
-      // Exhaust, tank, lifting points.
-      box(ctx,x0+w-21,151,4,16,1,"#2d454f");box(ctx,x0+w-23,150,8,3,1,"#5b717a");
-      box(ctx,x0+39,161,21,3,1,"#5d7179");box(ctx,x0+45,158,7,3,1,"#2b4049");
-      for(const x of [x0+31,x0+w-10]) {ctx.strokeStyle="#4b626e";ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(x,163,2.2,Math.PI,0);ctx.stroke();}
-      // Canopy and amber beacon.
-      line(ctx,[[x0+2,179],[x0+2,158],[x0+27,158],[x0+27,172]],"#2c444f",2);
-      poly(ctx,[[x0-3,157],[x0+4,153],[x0+34,153],[x0+28,157]],"#5d7681");box(ctx,x0-3,157,31,2,1,"#263e49");
-      const beacon=!off && this.opPhase!=="done" && Math.sin(this.time*5)>-.3;
-      box(ctx,x0+16,149,5,4,1,beacon?"#ffc45c":"#8c7043");
-      if(beacon){const g=ctx.createRadialGradient(x0+18.5,151,0,x0+18.5,151,8);g.addColorStop(0,"rgba(255,184,66,.38)");g.addColorStop(1,"rgba(255,184,66,0)");ctx.fillStyle=g;ctx.beginPath();ctx.arc(x0+18.5,151,8,0,Math.PI*2);ctx.fill();}
-      ctx.restore();
-    }
-
-    drawCylinder(ctx) {
-      // hidrolik kurulum silindiri: gövde → mast (dünya koordinatlarında)
-      if (this.erect <= 0.001 && this.status === "pasif") {
-        // tam yatıkken görünmez kadar kısa, yine de çiz
-      }
-      const a = this.mastAngleDeg() * RAD;
-      const anchor = { x: BASE_X + this.walkX + 36, y: 213 + this.walkBob() };
-      // mast üzerindeki bağlantı noktası: local (0,-58)
-      const m = {
-        x: BASE_X + this.walkX + 58 * Math.sin(a),
-        y: BASE_Y - 58 * Math.cos(a)
+    drawIsometricRig(c) {
+      const accent = this.opts.color;
+      const top = shade(accent, 1.15), side = shade(accent, .82), end = shade(accent, .66);
+      c.save();
+      c.translate(0, 116);
+      c.scale(LOGICAL_W / 320, LOGICAL_W / 320);
+      // One orthographic projection for the chassis, drill axis and accessories.
+      const angle=90 - this.mastAngleDeg()*Math.PI/180;
+      const cos=Math.cos(angle), sin=Math.sin(angle);
+      const pivot=sin>=0 ? 110-Math.min(110,30/Math.max(.001,sin))
+        : -114+Math.min(114,30/Math.max(.001,-sin));
+      const rail=(x,y,z)=>[19+(x-pivot)*cos+z*sin,y,35-(x-pivot)*sin+z*cos];
+      const iso=([x,y,z])=>[Math.sqrt(3)/2*(x-y),.5*(x+y)-z];
+      const bounds=[rail(-118,-10,20),rail(136,0,12),rail(-118,12,20),[-68,23,50],[-68,26,0],[106,50,0],[24,-24,0]].map(iso);
+      const xs=bounds.map(p=>p[0]), ys=bounds.map(p=>p[1]);
+      const left=Math.min(...xs), right=Math.max(...xs), high=Math.min(...ys), low=Math.max(...ys);
+      const zoom=Math.min(1.42,280/(right-left),174/(low-high));
+      const project=point=>{
+        const [u,v]=iso(point);
+        return [160+zoom*(u-(left+right)/2),122+zoom*(v-(high+low)/2)];
       };
-      const dx = m.x - anchor.x, dy = m.y - anchor.y;
-      const len = Math.hypot(dx, dy);
-      const ux = dx / len, uy = dy / len;
-      // dış tüp (sabit kısım)
-      const tube = Math.min(26, len * 0.55);
-      ctx.strokeStyle = "#3a465c";
-      ctx.lineWidth = 4.6;
-      ctx.beginPath();
-      ctx.moveTo(anchor.x, anchor.y);
-      ctx.lineTo(anchor.x + ux * tube, anchor.y + uy * tube);
-      ctx.stroke();
-      // piston rodu (uzayan kısım)
-      ctx.strokeStyle = "#8b99ad";
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.moveTo(anchor.x + ux * tube, anchor.y + uy * tube);
-      ctx.lineTo(m.x, m.y);
-      ctx.stroke();
-      // mafsallar
-      ctx.fillStyle = "#222b3c";
-      ctx.beginPath(); ctx.arc(anchor.x, anchor.y, 2.6, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(m.x, m.y, 2.2, 0, Math.PI * 2); ctx.fill();
-    }
-
-    drawMast(ctx) {
-      const L=this.curMastLen(),accent=this.opts.color;
-      ctx.save();this.mastTransform(ctx);
-      poly(ctx,[[-7,-L],[0,-L-3],[11,-L-3],[7,-L]],"#667d88");
-      poly(ctx,[[7,-L],[11,-L-3],[11,-14],[7,-10]],"#243e4b");
-      box(ctx,-7,-L,14,L-10,1.5,"#1c303c");
-      for(let y=-19;y>-L+11;y-=13) {
-        line(ctx,[[-5,y],[5,y-11]],"#587481",1.1);line(ctx,[[5,y],[-5,y-11]],"#304e5d",.8);
-        bolt(ctx,-5,y,.65);bolt(ctx,5,y,.65);
+      const face = (points,fill) => poly(c,points.map(project),fill);
+      const stroke = (a,b,color,width) => line(c,[project(a),project(b)],color,width);
+      const world = (x,y,z) => [x,y,z];
+      function block(x,y,z,w,d,h,colors,transform=world) {
+        const p = (i,j,k) => transform(x+i*w,y+j*d,z+k*h);
+        face([p(0,1,0),p(1,1,0),p(1,1,1),p(0,1,1)],colors[1]);
+        face([p(1,0,0),p(1,1,0),p(1,1,1),p(1,0,1)],colors[2]);
+        face([p(0,0,1),p(1,0,1),p(1,1,1),p(0,1,1)],colors[0]);
       }
-      line(ctx,[[-7,-11],[-7,-L]],shade(accent,.82),2.2);
-      line(ctx,[[7,-11],[7,-L]],"#9bb0b9",1.5);line(ctx,[[9,-16],[9,-L+5]],"#496472",1);
-      // Feed chain, pulley and service light.
-      line(ctx,[[-2,-L+12],[-2,-16]],"#738994",.6);
-      for(let y=-20;y>-L+16;y-=4)line(ctx,[[-3,y],[-1,y]],"#b7c4c9",.6);
-      box(ctx,-8,-L-10,16,12,2,"#3e5966");
-      ctx.fillStyle="#1b3340";ctx.beginPath();ctx.arc(0,-L-5,4,0,Math.PI*2);ctx.fill();bolt(ctx,0,-L-5,1.1);
-      ctx.strokeStyle="#718d9b";ctx.lineWidth=1;ctx.beginPath();ctx.arc(0,-L-5,4,0,Math.PI*2);ctx.stroke();
-      box(ctx,7,-L+8,6,4,1,this.status==="pasif"?"#627682":"#fff2c0");
-      // Rod cradle, solid steel rods and collars.
-      for(let i=0;i<this.rackRods;i++) {
-        line(ctx,[[-15-i*3,-16],[-12-i*3,-Math.min(98,L*.65)]],"#788e97",2.1);
-        line(ctx,[[-14.6-i*3,-16],[-11.6-i*3,-Math.min(98,L*.65)]],"#c4d0d3",.55);
+      const machinePanels=[top,side,end], black=["#444044","#29272a","#17171b"], metal=["#f2f1ed","#b7bbca","#858a99"];
+      // The tray stays at the collar when the crawler moves to another hole.
+      block(71,31,0,35,15,2,["#e1a347","#aa712b","#87592b"]);
+      const cores=Math.min(this.coreCount,4);
+      for(let i=0;i<4;i++){
+        stroke([73,33+i*3,2],[104,33+i*3,2],"#805c32",1.4);
+        if(i<cores) stroke([74,33+i*3,3],[102,33+i*3,3],"#e7d6b1",2.1);
       }
-      line(ctx,[[-27,-24],[-8,-24]],"#2a414d",2);line(ctx,[[-22,-83],[-8,-83]],"#2a414d",2);
-      if(this.erect>.9) {
-        box(ctx,-9,-9,18,8,2,"#4e6773");box(ctx,-6,-7,12,4,1,this.phase==="clamp"?shade(accent,.9):"#213b48");
-        bolt(ctx,-7,-5,.9);bolt(ctx,7,-5,.9);
+      c.save();
+      c.translate(this.walkX*1.65,0);
+      // Tight contact shadows keep the rig legible on any host surface.
+      c.fillStyle="rgba(18,25,32,.10)";
+      for(const y of [-15,18]){
+        const [u,v]=project([-22,y,0]);
+        c.beginPath(); c.ellipse(u,v,49,6.2,Math.PI/6,0,Math.PI*2); c.fill();
       }
-      line(ctx,[[0,-L-5],[0,this.headY-9]],"rgba(190,208,217,.6)",.7);
-      this.drawHead(ctx,this.headY);this.drawRodSwing(ctx,this.headY);ctx.restore();
-    }
-
-    drawHead(ctx, headY) {
-      const drilling = this.isDrilling();
-      const jx = drilling ? Math.sin(this.time * 46) * 0.6 : 0;
-
-      ctx.save();
-      ctx.translate(jx, headY);
-
-      // tij dizisi (mast dikken)
-      if (this.erect > 0.97 && this.opPhase !== "raise") {
-        const alpha = this.opPhase === "tripout" ? 0.25 + this.rodVis * 0.75 : 1;
-        ctx.save();
-        ctx.globalAlpha = alpha;
-        ctx.strokeStyle = "#39404e";
-        ctx.lineWidth = 5;
-        ctx.beginPath(); ctx.moveTo(0, 9); ctx.lineTo(-jx * 0.5, -headY - 2); ctx.stroke();
-        ctx.fillStyle = "#5d6b80";
-        for (let y = 22; y < -headY - 4; y += 26) {
-          rr(ctx, -3.6, y, 7.2, 4, 1.5); ctx.fill();
+      const track = (y) => {
+        const outline=[];
+        for(const [x,start] of [[13,-90],[-57,90]]){
+          for(let i=0;i<=12;i++){
+            const a=(start+i*15)*Math.PI/180;
+            outline.push([x+9*Math.cos(a),8+8*Math.sin(a)]);
+          }
         }
-        ctx.restore();
+        const ring = (offset) => outline.map(([x,z])=>[x,y+offset,z]);
+        face(ring(0),"#232226");
+        for(let i=0;i<outline.length;i++){
+          const j=(i+1)%outline.length, [x,z]=outline[i], [u,v]=outline[j];
+          face([[x,y,z],[u,y,v],[u,y+10,v],[x,y+10,z]],i%2?"#343136":"#3c383c");
+        }
+        face(ring(10),"#252327");
+        c.lineCap="round";
+        stroke([-57,y+10,8],[13,y+10,8],end,7.4);
+        if(this.opts.quality==="high"){
+          for(let x=-56+(Math.abs(this.walkX)%5);x<=13;x+=5){
+            stroke([x,y,16.1],[x,y+10,16.1],"#5a6064",.68);
+          }
+          for(let x=-56;x<=14;x+=14){
+            const [u,v]=project([x,y+10,8]);
+            c.beginPath(); c.ellipse(u,v,2.7,3.5,-.48,0,Math.PI*2); c.fillStyle="#495157"; c.fill();
+            bolt(c,u,v,1);
+          }
+        }
+        c.lineCap="butt";
       }
-
-      const hg = ctx.createLinearGradient(-15, -10, -15, 10);
-      hg.addColorStop(0, "#33405a");
-      hg.addColorStop(1, "#1c2330");
-      ctx.fillStyle = hg;
-      rr(ctx, -15, -10, 30, 19, 4); ctx.fill();
-      ctx.strokeStyle = "rgba(255,255,255,.12)"; ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(-11, -6); ctx.lineTo(11, -6); ctx.stroke();
-      ctx.fillStyle = colA(this.opts.color, this.status === "pasif" ? 0.3 : 0.9);
-      rr(ctx, -15, -2, 3, 8, 1); ctx.fill();
-
-      ctx.save();
-      ctx.translate(0, 13);
-      ctx.rotate(this.spin);
-      ctx.fillStyle = "#5a6a82";
-      ctx.beginPath(); ctx.arc(0, 0, 8.5, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = "#1c2330"; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(0, 0, 5.4, 0, Math.PI * 2); ctx.stroke();
-      for (let i = 0; i < 3; i++) {
-        ctx.rotate(Math.PI * 2 / 3);
-        ctx.fillStyle = "#7a8aa3";
-        rr(ctx, 4.5, -1.7, 4, 3.4, 1); ctx.fill();
+      track(-22);
+      block(-58,-15,11,76,32,9,black);
+      track(12);
+      block(-66,-20,18,88,38,8,machinePanels);
+      block(-66,-18,26,40,34,21,machinePanels);
+      block(-24,-15,26,36,30,15,machinePanels);
+      if(this.opts.quality==="high"){
+        block(-62,-14,47,30,22,1.4,[shade(accent,.94),shade(accent,.77),shade(accent,.62)]);
+        for(let i=0;i<6;i++)stroke([-59+i*4,-11,48.5],[-59+i*4,5,48.5],shade(accent,.48),1.2);
+        for(let i=0;i<7;i++)stroke([-61+i*3,16.1,31],[-61+i*3,16.1,41],shade(accent,.58),1.15);
+        block(-22,15,28,14,2,10,black);
+        stroke([-20,17.2,34],[-12,17.2,34],"#879696",1.8);
       }
-      ctx.restore();
-      ctx.restore();
-    }
-
-    drawRodSwing(ctx, headY) {
-      if (this.status !== "aktif" || this.opPhase !== "work" || this.erect < 0.985) return;
-      const t = clamp(this.phaseT / PHASES.rodswing.dur, 0, 1);
-
-      if (this.phase === "rodswing") {
-        const e = easeInOut(t);
-        const x = lerp(-12, 0, e);
-        const rot = lerp(-0.16, 0, e);
-        const y = lerp(-60, headY + 20, e);
-        ctx.save();
-        ctx.translate(x, y);
-        ctx.rotate(rot);
-        ctx.strokeStyle = "#6b7a92";
-        ctx.lineWidth = 3.4;
-        ctx.beginPath(); ctx.moveTo(0, -13); ctx.lineTo(0, 13); ctx.stroke();
-        ctx.restore();
+      stroke([-24,7,25],rail(pivot-15,7,-2),"#535052",5);
+      stroke([-24,7,25],rail(pivot-10,7,-2),"#cdd0cc",2.3);
+      block(-114,-7,0,232,14,5,machinePanels,rail);
+      for(const y of [-6,5])block(-113,y,5,228,2.5,3,metal,rail);
+      block(-103,-5,8,62,8,7,metal,rail);
+      block(105,-10,0,10,20,13,machinePanels,rail);
+      block(117,-17,-5,7,34,5,black,rail);
+      const feed=clamp((this.headY-this.headTop())/(HEAD_BOT-this.headTop()),0,1);
+      const head=-43+79*feed;
+      const t=clamp(this.phaseT/PHASES[this.phase].dur,0,1);
+      const jaw=this.phase==="drill"?0:this.phase==="clamp"?1-easeInOut(t):1;
+      for(const sign of [-1,1]){
+        const y=sign*(3.3+3*(1-jaw));
+        block(108,y-1.6,10,6,3.2,4,black,rail);
       }
-
-      if (this.phase === "wl_down" || this.phase === "wl_grab" || this.phase === "wl_up") {
-        const holeBot = 8 + (this.opts.plannedDepth > 0 ? clamp(this.depth / this.opts.plannedDepth,0,1) : clamp(this.depth/150,0,1)) * 31;
-        let y;
-        if (this.phase === "wl_down") y = lerp(headY + 14, holeBot, easeInOut(clamp(this.phaseT / PHASES.wl_down.dur, 0, 1)));
-        else if (this.phase === "wl_grab") y = holeBot;
-        else y = lerp(holeBot, headY + 14, easeInOut(clamp(this.phaseT / PHASES.wl_up.dur, 0, 1)));
-
-        ctx.strokeStyle = "rgba(190,200,215,.55)";
-        ctx.lineWidth = 0.9;
-        ctx.beginPath(); ctx.moveTo(0, headY + 9); ctx.lineTo(0, y - 8); ctx.stroke();
-
-        if (this.phase === "wl_up") {
-          const cg = ctx.createLinearGradient(-3, y - 8, 3, y + 10);
-          cg.addColorStop(0, "#f0d68c");
-          cg.addColorStop(1, "#8a6b38");
-          ctx.fillStyle = cg;
-          rr(ctx, -3.2, y - 8, 6.4, 18, 3); ctx.fill();
-        } else {
-          ctx.fillStyle = "#7a8aa3";
-          rr(ctx, -2.6, y - 7, 5.2, 12, 2.5); ctx.fill();
+      const joint=["drill","clamp"].includes(this.phase)?head+19:
+        -24+79*clamp((HEAD_BOT-this.headTop())/(HEAD_BOT-this.headTop()),0,1);
+      stroke(rail(joint,0,10),rail(114+18*this.rodVis,0,10),"#595763",3.2);
+      stroke(rail(joint,0,11),rail(114+18*this.rodVis,0,11),"#d5d6df",1.2);
+      block(head-13,-9,7,24,18,13,black,rail);
+      block(head-11,-7,20,16,14,1.3,["#596068","#394046","#25292d"],rail);
+      block(head+10,-5,8,9,10,7,metal,rail);
+      if(this.opts.quality==="high"){
+        // Flexible hydraulic lines bow as the carriage moves along the mast.
+        for(const y of [8.5,10.5]){
+          const a=project(rail(-56,y,8)), b=project(rail(head-10,y,15));
+          const p=project(rail(-52,y+6,-9)), q=project(rail(head-15,y+4,-6));
+          c.beginPath(); c.moveTo(...a); c.bezierCurveTo(...p,...q,...b);
+          c.strokeStyle="#353d43"; c.lineWidth=1.4; c.stroke();
+        }
+        for(const x of [-9,3]){
+          const p=project(rail(head+x,9.1,16)); bolt(c,...p,.8);
         }
       }
-    }
-
-    drawHoleString(ctx) {
-      if(this.rodVis<=.01 || this.erect<.97 || ["walkout","walkin","raise"].includes(this.opPhase)) return;
-      const prog=this.opts.plannedDepth>0?clamp(this.displayDepth/this.opts.plannedDepth,0,1):clamp(this.displayDepth/150,0,1);
-      const bitY=lerp(4,8+prog*31,this.rodVis),drilling=this.isDrilling();
-      ctx.save();ctx.translate(BASE_X,BASE_Y);ctx.rotate(LEAN_DEG*RAD);
-      line(ctx,[[0,2],[0,bitY-2]],"#9baeb4",2.1);line(ctx,[[-.65,2],[-.65,bitY-2]],"#e1e7e7",.4);
-      for(let y=9;y<bitY-3;y+=10)box(ctx,-1.6,y,3.2,1,.3,"#597785");
-      // Downward annular flush and upward return: conceptual cutaway.
-      if(drilling){for(let i=0;i<3;i++){
-        let y=3+((this.time*13+i*11)%Math.max(4,bitY-4));line(ctx,[[-2.7,y-2],[-2.7,y+1]],"#62bacd",.7);
-        y=bitY-((this.time*11+i*9)%Math.max(4,bitY-2));line(ctx,[[2.7,y+1],[2.7,y-2]],"#d2b481",.7);
-      }}
-      box(ctx,-2,bitY-3,4,5,.7,this.opts.color);line(ctx,[[-2,bitY+2],[2,bitY+2]],"#deeced",.9);
-      if(drilling){const g=ctx.createRadialGradient(0,bitY,0,0,bitY,7);g.addColorStop(0,colA(this.opts.color,.24));g.addColorStop(1,colA(this.opts.color,0));ctx.fillStyle=g;ctx.beginPath();ctx.arc(0,bitY,7,0,Math.PI*2);ctx.fill();}
-      ctx.restore();
-    }
-
-    drawEffects(ctx) {
-      const drilling = this.isDrilling();
-
-      for (const r of this.ripples) {
-        const t = r.age / r.life;
-        ctx.strokeStyle = `rgba(150,120,80,${(1 - t) * 0.32})`;
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.ellipse(BASE_X, BASE_Y + 1, 7 + t * 17, 2 + t * 4, 0, 0, Math.PI * 2);
-        ctx.stroke();
+      for(let i=0;i<3;i++){
+        const a=this.spin+i*2*Math.PI/3;
+        const p=project(rail(head+19,3*Math.cos(a),11+2.4*Math.sin(a)));
+        bolt(c,p[0],p[1],1.35);
       }
-
-      if (drilling) {
-        const vib = Math.abs(Math.sin(this.time * 3.4));
-        ctx.strokeStyle = colA(this.opts.color, 0.1 + vib * 0.12);
-        ctx.lineWidth = 1;
-        for (let i = 0; i < 2; i++) {
-          ctx.beginPath();
-          ctx.ellipse(BASE_X, BASE_Y, 16 + i * 9 + vib * 3, 3.5 + i, 0, 0, Math.PI * 2);
-          ctx.stroke();
-        }
+      if(this.phase.startsWith("wl_")){
+        const f=this.phase==="wl_down"?t:this.phase==="wl_up"?1-t:1;
+        stroke(rail(-102,0,13),rail(-36+145*f,0,13),"#3d3937",.9);
+        stroke(rail(-36+145*f,0,13),rail(-29+145*f,0,13),"#e6ded3",2.6);
       }
-
-      for (const d of this.dust) {
-        const a = (1 - d.age / d.life) * 0.14;
-        ctx.fillStyle = `rgba(181,154,118,${a})`;
-        ctx.beginPath(); ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2); ctx.fill();
+      if(this.phase==="rodswing"){
+        const gap=20*(1-easeInOut(t));
+        stroke(rail(head+19,gap,10+gap*.55),rail(joint,gap*.25,10+gap*.18),"#e9e9ef",2.6);
       }
-      for (const p of this.chips) {
-        ctx.fillStyle = colA(p.c, 1 - p.age / p.life);
-        ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+      if(this.phase==="core_transfer" && this.opPhase==="work"){
+        const p=rail(head+20,0,14), f=easeInOut(t);
+        const start=p.map((v,i)=>lerp(v,[74,33+3*(cores%4),3][i],f));
+        start[2]+=12*Math.sin(Math.PI*f);
+        stroke(start,[start[0]+28,start[1],start[2]],"#e7d6b1",2.5);
       }
-      for (const s of this.smoke) {
-        const a = (1 - s.age / s.life) * 0.18;
-        ctx.fillStyle = `rgba(168,176,188,${a})`;
-        ctx.beginPath();
-        ctx.ellipse(s.x, s.y, s.r * 1.3, s.r, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      if (this.sparks.length) {
-        ctx.save();
-        ctx.globalCompositeOperation = "lighter";
-        for (const k of this.sparks) {
-          const a = 1 - k.age / k.life;
-          ctx.strokeStyle = `rgba(255,214,130,${a})`;
-          ctx.lineWidth = 1.2;
-          ctx.beginPath();
-          ctx.moveTo(k.x, k.y);
-          ctx.lineTo(k.x - k.vx * 0.02, k.y - k.vy * 0.02);
-          ctx.stroke();
-        }
-        ctx.restore();
-      }
-    }
-
-    /* --- operatör --- */
-    drawOperator(ctx) {
-      const m = this.man;
-      if (!m.present) return;
-      if (this.status === "durak") { m.moving=false; return; }
-      const x = m.x;
-      const footY = 241;
-      const lean = this.status === "durak" && !m.moving;
-      const crouch = m.trayTimer > 0 && m.trayTimer < 1.2 && !m.moving;
-      const carrying = this.phase === "core_transfer" && m.moving;
-
-      const bodyH = crouch ? 8 : 11;
-      const headCY = footY - bodyH - 5.5 - (crouch ? -1 : 0);
-      const tilt = lean ? -0.12 : 0;
-
-      ctx.save();
-      ctx.translate(x, footY);
-      ctx.rotate(tilt);
-      ctx.scale(1.15, 1.15);
-
-      // bacaklar
-      const sw = m.moving ? Math.sin(m.step) * 2.6 : 0;
-      ctx.strokeStyle = "#1c2330";
-      ctx.lineWidth = 1.8;
-      ctx.beginPath(); ctx.moveTo(0, -bodyH + 2); ctx.lineTo(-1.4 + sw, 0); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(0, -bodyH + 2); ctx.lineTo(1.4 - sw, 0); ctx.stroke();
-      // gövde (reflektörlü yelek)
-      ctx.fillStyle = "#f59739";
-      rr(ctx, -2.4, -bodyH - 4, 4.8, bodyH, 2); ctx.fill();
-      ctx.strokeStyle = "rgba(245,217,138,.65)";
-      ctx.lineWidth = 0.7;
-      ctx.beginPath(); ctx.moveTo(-2.4, -bodyH + 1); ctx.lineTo(2.4, -bodyH + 1); ctx.stroke();
-      // kollar
-      ctx.strokeStyle = "#2e3a4d";
-      ctx.lineWidth = 1.6;
-      if (carrying) {
-        // karot tüpü taşıyor
-        ctx.beginPath(); ctx.moveTo(0, -bodyH - 1); ctx.lineTo(4.5, -bodyH - 4); ctx.stroke();
-        const cg = ctx.createLinearGradient(3, -bodyH - 8, 7, -bodyH - 1);
-        cg.addColorStop(0, "#e8c97e"); cg.addColorStop(1, "#8a6b38");
-        ctx.fillStyle = cg;
-        rr(ctx, 3.4, -bodyH - 9, 2.6, 8, 1.2); ctx.fill();
-      } else if (this.phase === "rodswing" && this.opPhase === "work" && this.status === "aktif") {
-        ctx.beginPath(); ctx.moveTo(0, -bodyH - 1); ctx.lineTo(3.6, -bodyH - 6); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(0, -bodyH - 1); ctx.lineTo(-3, -bodyH - 5); ctx.stroke();
-      } else if (lean) {
-        ctx.beginPath(); ctx.moveTo(0, -bodyH - 1); ctx.lineTo(3.4, -bodyH + 2); ctx.stroke();
-      } else {
-        // panelde: bir kol önde
-        ctx.beginPath(); ctx.moveTo(0, -bodyH - 1); ctx.lineTo(3.8, -bodyH - 1.5); ctx.stroke();
-      }
-      // kafa + baret (makine renginde)
-      ctx.fillStyle = "#c9a079";
-      ctx.beginPath(); ctx.arc(0, -bodyH - 6.5, 2.1, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = this.opts.color;
-      ctx.beginPath(); ctx.arc(0, -bodyH - 7, 2.2, Math.PI, 0); ctx.fill();
-      ctx.restore();
+      c.restore();
+      c.restore();
     }
 
     drawHUD(ctx) {
