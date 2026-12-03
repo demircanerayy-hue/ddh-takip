@@ -743,7 +743,7 @@ select.fi{cursor:pointer;background:var(--bg2);}
 .hdr .corevia-logo{width:36px;height:36px;padding:5px;border:1px solid rgba(23,26,32,.08);border-radius:10px;background:#fff;box-shadow:0 4px 14px rgba(23,26,32,.07)}
 .auth-logo .corevia-logo{margin:0 auto;padding:7px;border:1px solid rgba(23,26,32,.08);border-radius:15px;background:rgba(255,255,255,.78);box-shadow:0 12px 30px rgba(23,26,32,.12)}
 .hdr .corevia-wordmark{width:154px;height:46px;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none}
-.auth-logo .corevia-wordmark{width:220px!important;height:auto!important;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none}
+.auth-logo .corevia-wordmark{width:220px!important;max-width:100%;height:auto!important;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none}
 #app-brand-title,#auth-brand-title{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
 .auth-sub{margin-top:8px}
 @media(max-width:700px){.hdr .corevia-wordmark{width:118px;height:38px}.hdr-sub{display:none}}
