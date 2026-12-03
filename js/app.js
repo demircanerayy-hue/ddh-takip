@@ -1,5 +1,5 @@
 import { PRELOADED_KUYULAR, PRELOADED_GUNLUK, PRELOADED_DURAKLAMALAR, PRELOADED_NEXTID } from './data.js';
-import { RigAnim } from './ddhRigAnim.js?v=rig-5-2-1';
+import { RigAnim } from './ddhRigAnim.js?v=rig-5-2-2';
 // ── SABITLER ────────────────────────────────────────────────
 const DEFAULT_APP_SETTINGS = {
   version: 1,
@@ -1886,7 +1886,7 @@ function renderMachineDetail(machine){
   <section class="detail-panel"><div class="detail-panel-head"><span>KUYU GEÇMİŞİ</span><strong>${esc(period.label)} kuyuları</strong></div><div class="machine-history">${holes.map(k=>`<button onclick="kuyuGecmisi('${esc(k.no)}')"><i style="background:${MAKINE_RENK[machine]||'#3e6ae1'}"></i><span><strong>${esc(k.no||'—')}</strong><small>${fmtDate(k.bas)} · ${esc(k.mevkii||k.saha||'—')}</small></span><b>${k.bit&&k.bit<=period.bit?'Tamamlandı':'Dönemde aktif'}</b><em>→</em></button>`).join('')||'<div class="detail-empty">Seçili dönemde kuyu kaydı yok.</div>'}</div></section>`;
   _detailRigController?.destroy?.();
   const canvas=document.getElementById(canvasId);
-  if(canvas) _detailRigController=RigAnim.mount(canvas,{autoAdvance:true,status:operationHole?'aktif':'pasif',machineName:machine,color:MAKINE_RENK[machine]||'#3e6ae1',showDepth:false,initialDepth:liveDepth});
+  if(canvas) _detailRigController=RigAnim.mount(canvas,{autoAdvance:true,azimuth:operationHole?.az,dip:operationHole?.eg,status:operationHole?'aktif':'pasif',machineName:machine,color:MAKINE_RENK[machine]||'#3e6ae1',showDepth:false,initialDepth:liveDepth});
 }
 function showMachineDetail(machine){
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active')); document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));

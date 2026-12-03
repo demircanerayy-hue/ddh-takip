@@ -601,10 +601,13 @@
       const left=Math.min(...xs), right=Math.max(...xs), high=Math.min(...ys), low=Math.max(...ys);
       const rigHeight = this.tallCard ? this.layoutHeight - 208 : 174;
       const rigCenter = this.tallCard ? 49 + rigHeight / 2 : 122;
-      const zoom = Math.min(this.tallCard ? 2.45 : 1.42, 280 / (right-left), rigHeight / (low-high));
+      const wideDetail = this.opts.view === "detail" && !this.netCanvas;
+      const rigWidth = wideDetail ? 206 : 304;
+      const rigZoom = Math.min(this.tallCard ? 3 : 1.75, rigWidth / (right-left), rigHeight / (low-high));
+      const rigX = wideDetail ? 110 : 160;
       const project=point=>{
         const [u,v]=iso(point);
-        return [160+zoom*(u-(left+right)/2),rigCenter+zoom*(v-(high+low)/2)];
+        return [rigX+rigZoom*(u-(left+right)/2),rigCenter+rigZoom*(v-(high+low)/2)];
       };
       const face = (points,fill) => poly(c,points.map(project),fill);
       const stroke = (a,b,color,width) => line(c,[project(a),project(b)],color,width);
@@ -729,7 +732,7 @@
       }
       c.restore();
       if(this._ownsAria)this.canvas.setAttribute("aria-label",this.opts.machineName);
-      if(this.opts.view==="detail")label(c,fitName(this.opts.machineName),16,19,9,ink,750);
+      if(this.opts.view==="detail")label(c,fitName(this.opts.machineName),16,19,13,ink,750);
       function fitName(name){ c.font="750 9px system-ui";return fitText(c,name,200); }
       const state=this.getState();
       if(this.netCanvas){
@@ -743,14 +746,14 @@
         }
       }
       const az=state.azimuth===null?"—":trNumber.format(state.azimuth)+"°";
-      label(c,"Azimut "+az+"   ·   Eğim "+signedDip(state.dip),16,32,7.4,ink,650);
+      label(c,"Azimut "+az+"   ·   Eğim "+signedDip(state.dip),16,40,this.tallCard?15:12,ink,650);
       if (!this.netCanvas && this.tallCard) {
-        const netY = this.layoutHeight - 82;
-        label(c,"STEREONET",16,netY-77,10,ink,750);
-        drawStereonet(c,160,netY,67,state,dark,true);
+        const netY = this.layoutHeight - 90;
+        label(c,"STEREONET",16,netY-90,15,ink,750);
+        drawStereonet(c,160,netY,79,state,dark,true);
       }
       if(this.opts.view==="detail"){
-        if(!this.netCanvas)drawStereonet(c,278,76,27,state,dark,true);
+        if(!this.netCanvas)drawStereonet(c,265,126,42,state,dark,true);
         const surveyInk=dark?"#6fe7e0":"#007875";
         if(state.survey){
 
@@ -762,7 +765,7 @@
           label(c,"Manevra "+f(r.from)+"–"+f(r.to)+" m   ·   İlerleme "+f(r.advance)+" m   ·   Karot "+f(r.recovered)+" m   ·   TCR %"+f(r.tcr),16,221,6.7,ink,650);
         }
       }
-      c.textAlign="right";c.font="650 8px system-ui";label(c,fitText(c,state.stop?state.stop.reason+" · "+state.stop.minutes+" dk":state.operationLabel,150),304,19,8,ink,650);c.textAlign="left";
+      c.textAlign="right";c.font=(this.tallCard?"750 15px":"750 12px")+" system-ui";label(c,fitText(c,state.stop?state.stop.reason+" · "+state.stop.minutes+" dk":state.operationLabel,this.tallCard?288:150),304,19,this.tallCard?15:12,ink,750);c.textAlign="left";
       if(this.opts.showDepth){
         line(c,[[16,224],[304,224]],dark?"rgba(210,220,230,.28)":"rgba(35,47,58,.20)",.7);
         label(c,"DERİNLİK",16,238,6.4,ink,650);
