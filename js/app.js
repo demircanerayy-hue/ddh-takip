@@ -1,5 +1,5 @@
 import { PRELOADED_KUYULAR, PRELOADED_GUNLUK, PRELOADED_DURAKLAMALAR, PRELOADED_NEXTID } from './data.js';
-import { RigAnim } from './ddhRigAnim.js?v=rig-5-2-0';
+import { RigAnim } from './ddhRigAnim.js?v=rig-5-2-1';
 // ── SABITLER ────────────────────────────────────────────────
 const DEFAULT_APP_SETTINGS = {
   version: 1,
@@ -7567,6 +7567,9 @@ function renderSondajAnim() {
         const rigStatus = durum === 'durak' ? 'durak' : durum === 'aktif' ? 'aktif' : 'pasif';
         const ctrl = RigAnim.mount(canvas, {
           autoAdvance:true,
+          view: "card",
+          azimuth: donemKuyu?.az,
+          dip: donemKuyu?.eg,
           status: rigStatus,
           machineName: makine,
           color: rigRenk,

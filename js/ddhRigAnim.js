@@ -147,7 +147,7 @@
   // Polar equal-area net. Upper and lower hemispheres share the displayed bearing.
   function drawStereonet(c, x, y, size, state, dark=false, compact=false){
     const ink=dark?"#e6eef0":"#29383c";
-    const grid=dark?"#71818a":"#a6b0b1";
+    const grid=dark?"#91a1ab":"#718288";
     const accent=dark?"#ffa94b":"#ab540c", measured=dark?"#62d6cf":"#007773";
     const rad=Math.PI/180, R=compact?75:73;
     const point=(a,r)=>[Math.sin(a*rad)*r,-Math.cos(a*rad)*r];
@@ -295,9 +295,11 @@
       const w = Math.round(cssW * dpr), h = Math.round(cssH * dpr);
       if (this.canvas.width !== w) this.canvas.width = w;
       if (this.canvas.height !== h) this.canvas.height = h;
-      this.scaleX = this.scaleY = Math.min(cssW / LOGICAL_W, cssH / LOGICAL_H);
+      this.tallCard = this.opts.view === "card" && cssH / cssW >= 1.25;
+      this.layoutHeight = this.tallCard ? Math.min(520, LOGICAL_W * cssH / cssW) : LOGICAL_H;
+      this.scaleX = this.scaleY = Math.min(cssW / LOGICAL_W, cssH / this.layoutHeight);
       this.offsetX = (cssW - LOGICAL_W * this.scaleX) / 2;
-      this.offsetY = (cssH - LOGICAL_H * this.scaleY) / 2;
+      this.offsetY = (cssH - this.layoutHeight * this.scaleY) / 2;
       this._staticDirty = true;
       this.renderFrame();
     }
@@ -586,7 +588,7 @@
       const scale = this.dpr*this.scaleX;
       c.setTransform(scale,0,0,scale,this.offsetX*this.dpr,this.offsetY*this.dpr);
       c.save();
-      c.beginPath(); c.rect(0,0,320,258); c.clip();
+      c.beginPath(); c.rect(0,0,LOGICAL_W,this.layoutHeight); c.clip();
       // One orthographic projection for the chassis, drill axis and accessories.
       const angle=lerp(2,-this.opts.dip,this.erectEase())*Math.PI/180;
       const cos=Math.cos(angle), sin=Math.sin(angle);
@@ -597,10 +599,12 @@
       const bounds=[rail(-118,-10,20),rail(136,0,12),rail(-118,12,20),[-68,23,50],[-68,26,0],[106,50,0],[24,-24,0]].map(iso);
       const xs=bounds.map(p=>p[0]), ys=bounds.map(p=>p[1]);
       const left=Math.min(...xs), right=Math.max(...xs), high=Math.min(...ys), low=Math.max(...ys);
-      const zoom=Math.min(1.42,280/(right-left),174/(low-high));
+      const rigHeight = this.tallCard ? this.layoutHeight - 208 : 174;
+      const rigCenter = this.tallCard ? 49 + rigHeight / 2 : 122;
+      const zoom = Math.min(this.tallCard ? 2.45 : 1.42, 280 / (right-left), rigHeight / (low-high));
       const project=point=>{
         const [u,v]=iso(point);
-        return [160+zoom*(u-(left+right)/2),122+zoom*(v-(high+low)/2)];
+        return [160+zoom*(u-(left+right)/2),rigCenter+zoom*(v-(high+low)/2)];
       };
       const face = (points,fill) => poly(c,points.map(project),fill);
       const stroke = (a,b,color,width) => line(c,[project(a),project(b)],color,width);
@@ -740,6 +744,11 @@
       }
       const az=state.azimuth===null?"—":trNumber.format(state.azimuth)+"°";
       label(c,"Azimut "+az+"   ·   Eğim "+signedDip(state.dip),16,32,7.4,ink,650);
+      if (!this.netCanvas && this.tallCard) {
+        const netY = this.layoutHeight - 82;
+        label(c,"STEREONET",16,netY-77,10,ink,750);
+        drawStereonet(c,160,netY,67,state,dark,true);
+      }
       if(this.opts.view==="detail"){
         if(!this.netCanvas)drawStereonet(c,278,76,27,state,dark,true);
         const surveyInk=dark?"#6fe7e0":"#007875";
