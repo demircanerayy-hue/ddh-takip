@@ -1,5 +1,5 @@
 /**
- * DDH TAKIP — Rig Animation Engine 3.0
+ * DDH TAKIP — Isometric Rig Animation Engine 4.0
  * Dependency-free Canvas 2D renderer. ES module, browser only.
  * Compatible: mount, start, pause, resume, destroy, resize, setStatus,
  * setDepth, setPlannedDepth, getDepth, newHole.
@@ -7,26 +7,16 @@
  * coreEveryRods, onDepthChange, onPhaseChange, onComplete, onNewHole.
  * Events: rig:depth, rig:phase, rig:complete, rig:newhole (on canvas).
  * autoAdvance is illustrative simulation; use false for real telemetry.
- * Cross-section is schematic, not a geological model or scaled log.
+ * Orthographic isometric scene with synchronized drill feed and tool handling.
  */
 (function (global) {
   "use strict";
 
-  const LOGICAL_W = 200;
-  const LOGICAL_H = 320;
+  const LOGICAL_W = 320;
+  const LOGICAL_H = 258;
   const DPR_MAX = 3;
-  const GROUND_Y = 242;
-  const BASE_X = 66;
-  const BASE_Y = 244;
-  const LEAN_DEG = 8;
-  const TILT_DOWN = 62;       // mast yatık konum açısı (ek)
   const ROD_METERS = 3;
   const STATES = new Set(["aktif", "durak", "pasif"]);
-  const RAD = Math.PI / 180;
-
-  const PIT = { x: 8, y: 247, w: 34, h: 14 };       // çamur havuzu
-  const TRAY = { x: 156, y: 248, w: 38, h: 11 };    // karot tepsisi
-
   /* ---------- yardımcılar ---------- */
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const lerp = (a, b, t) => a + (b - a) * t;
@@ -44,7 +34,7 @@
     ctx.closePath();
   }
   function hexToRgb(hex) {
-    const raw = String(hex || "#f5b942").replace("#", "");
+    const raw = String(hex || "#ffbd27").replace("#", "");
     const full = raw.length === 3 ? raw.split("").map(c => c + c).join("") : raw;
     const r = parseInt(full.slice(0, 2), 16);
     const g = parseInt(full.slice(2, 4), 16);
@@ -55,7 +45,6 @@
       b: Number.isNaN(b) ? 66 : b
     };
   }
-  const colA = (hex, a) => { const c = hexToRgb(hex); return `rgba(${c.r},${c.g},${c.b},${a})`; };
   const shade = (hex, f) => {
     const c = hexToRgb(hex);
     const m = v => clamp(Math.round(v * f), 0, 255);
@@ -63,10 +52,6 @@
   };
   const normalizeStatus = s => (STATES.has(s) ? s : "pasif");
   const finite = (v, fallback = 0) => Number.isFinite(Number(v)) ? Number(v) : fallback;
-  const PALETTES = {
-    light: { sky: "#f7fafb", horizon: "#e2ecee", mountain: "#c9d9da", far: "#e0e9eb", ground: "#b4c2be", rock: ["#d3cdb8", "#aebbbb", "#889aa0"], ink: "#20333b", muted: "#647b83", panel: "rgba(255,255,255,.86)", line: "rgba(43,70,77,.13)", water: "#539da8" },
-    dark: { sky: "#101d27", horizon: "#1c3440", mountain: "#314852", far: "#223843", ground: "#506462", rock: ["#4a5148", "#354751", "#263b47"], ink: "#e6f0f1", muted: "#90a9b2", panel: "rgba(12,25,35,.88)", line: "rgba(174,202,212,.14)", water: "#4ca9b9" }
-  };
   function line(c, pts, color, width = 1) {
     c.strokeStyle = color; c.lineWidth = width; c.beginPath();
     c.moveTo(pts[0][0], pts[0][1]); for (const pt of pts.slice(1)) c.lineTo(pt[0], pt[1]); c.stroke();
@@ -127,7 +112,8 @@
 
   /* ---------- delgi çevrimi fazları ---------- */
   const PHASES = {
-    drill:    { dur: 3.4 },
+    drill: { dur: 4.5 },
+    hold: { dur: .65 },
     lift:     { dur: 0.7 },
     wl_down:  { dur: 0.55 },
     wl_grab:  { dur: 0.3 },
@@ -136,12 +122,81 @@
     rodswing: { dur: 1.1 },
     clamp:    { dur: 0.35 }
   };
+  const titles={drill:"Delgi", hold:"Çene kapanıyor", lift:"Başlık geri çekiliyor", wl_down:"Overshot iniyor", wl_grab:"İç tüp yakalanıyor", wl_up:"İç tüp çekiliyor", core_transfer:"Karot sandığa alınıyor", rodswing:"Tij ekleniyor", clamp:"Tij bağlanıyor", raise:"Kızak kuruluyor",tripout:"Takım çekiliyor",lower:"Kızak indiriliyor",walkin:"Kuyuya yaklaşma",walkout:"Kuyu değişimi",done:"Kuyu tamamlandı"};
+  const numeric=v=>v!==null && v!=="" && Number.isFinite(Number(v));
+  const bearing = value => numeric(value) ? ((Number(value)%360)+360)%360 : null;
+  const trNumber = new Intl.NumberFormat("tr-TR",{maximumFractionDigits:2});
+  const istanbulTime = new Intl.DateTimeFormat("tr-TR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit",timeZone:"Europe/Istanbul"});
+  const signedDip = value => (value>0?"+":"")+trNumber.format(value)+"°";
+  function timestamp(value){
+    if(value==null || value==="")return null;
+    const ms=new Date(value).getTime();
+    return Number.isFinite(ms)?ms:null;
+  }
+  function surveyAt(data){
+    if(!data || !numeric(data.depth) || data.depth<0 || bearing(data.azimuth)===null ||
+      !numeric(data.dip) || Math.abs(data.dip)>90)return null;
+    return {depth:Number(data.depth),azimuth:bearing(data.azimuth),dip:Number(data.dip)};
+  }
+  function recoveredRun(data){
+    if(!data || ![data.from,data.to,data.recovered].every(numeric))return null;
+    const from=Number(data.from),to=Number(data.to),recovered=Number(data.recovered);
+    if(from<0 || to<=from || recovered<0)return null;
+    return {from,to,recovered,advance:to-from,tcr:100*recovered/(to-from)};
+  }
+  // Polar equal-area net. Upper and lower hemispheres share the displayed bearing.
+  function drawStereonet(c, x, y, size, state, dark=false, compact=false){
+    const ink=dark?"#e6eef0":"#29383c";
+    const grid=dark?"#71818a":"#a6b0b1";
+    const accent=dark?"#ffa94b":"#ab540c", measured=dark?"#62d6cf":"#007773";
+    const rad=Math.PI/180, R=compact?75:73;
+    const point=(a,r)=>[Math.sin(a*rad)*r,-Math.cos(a*rad)*r];
+    const radius=d=>R*Math.SQRT2*Math.sin((90-Math.abs(d))*rad/2);
+    const ring=(r,color,width)=>{
+      c.beginPath();c.arc(0,0,r,0,2*Math.PI);c.strokeStyle=color;c.lineWidth=width;c.stroke();
+    };
+    c.save();c.translate(x,y);c.scale(size/112,size/112);
+    c.textAlign="center";c.textBaseline="middle";
+    ring(100,ink,.8);ring(R,grid,.65);
+    for(let a=0;a<360;a+=compact?10:1){
+      const major=a%10===0;
+      line(c,[point(a,100),point(a,major?94:a%5===0?96:98)],major?ink:grid,major?.65:.35);
+      if(major){
+        if(a%(compact?30:10)===0)line(c,[point(a,radius(75)),point(a,R)],grid,.38);
+        if(!compact){
+          const p=point(a,89),q=point(a,80);
+          c.font=(a%90===0?"bold ":"")+"4.4px system-ui";c.fillStyle=a%90===0?measured:ink;c.fillText(String(a),...p);
+          c.font="3.8px system-ui";c.fillStyle=grid;c.fillText(String((360-a)%360),...q);
+        }
+      }
+    }
+    for(const dip of [30,60,75])ring(radius(dip),grid,.55);
+    for(const [a,t] of [[0,"K"],[90,"D"],[180,"G"],[270,"B"]]){
+      c.font="bold "+(compact?15:5.8)+"px system-ui";c.fillStyle=ink;c.fillText(t,...point(a,107));
+    }
+    function mark(az,dip,color,survey){
+      if(az===null || !Number.isFinite(az))return;
+      const r=radius(dip), [u,v]=point(az,r);
+      c.setLineDash(survey?[2,1.5]:[]);
+      if(Math.abs(dip)<90)line(c,[[0,0],point(az,R)],color,compact?2:.95);
+      c.setLineDash([]);c.beginPath();
+      const k=compact?(survey?4:6):(survey?1.8:3.2);
+      if(survey){c.moveTo(u,v-k);c.lineTo(u+k,v);c.lineTo(u,v+k);c.lineTo(u-k,v);c.closePath();}
+      else c.arc(u,v,k,0,2*Math.PI);
+      c.strokeStyle=c.fillStyle=color;c.lineWidth=compact?2:.95;
+      if(dip<=0)c.fill();c.stroke();
+    }
+    mark(state.azimuth,state.dip,accent,false);
+    if(state.survey)mark(state.survey.azimuth,state.survey.dip,measured,true);
+    c.restore();
+  }
   const HEAD_BOT = -56;
 
   // operasyon (yaşam döngüsü) faz etiketleri — HUD'da gösterilir
   class RigController {
     constructor(canvas, options = {}) {
       this.canvas = canvas;
+      this.netCanvas=options.stereonetCanvas || null;
       this.ctx = canvas.getContext("2d");
       if (!this.ctx) throw new Error("RigAnim requires a Canvas 2D context.");
       if (canvas.__rigController) canvas.__rigController.destroy();
@@ -150,11 +205,14 @@
       this.opts = {
         status: normalizeStatus(options.status || "pasif"),
         machineName: String(options.machineName || "DDH RIG"),
-        color: /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(options.color || "") ? options.color : "#f5b942",
+        color: /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(options.color || "") ? options.color : "#ffbd27",
         showDepth: options.showDepth !== false,
         initialDepth: Math.max(0, finite(options.initialDepth)),
         plannedDepth: Math.max(0, finite(options.plannedDepth)),
-        autoAdvance: options.autoAdvance !== false,
+        autoAdvance: options.mode==="demo" || (!options.mode && options.autoAdvance===true),
+        azimuth:bearing(options.azimuth),
+        dip: numeric(options.dip)?clamp(Number(options.dip),-90,90):-60,
+        view: options.view==="card"?"card":"detail",
         autoCycle: options.autoCycle !== false,
         theme: options.theme === "dark" ? "dark" : "light",
         speed: clamp(finite(options.speed, 1), 0.1, 8),
@@ -193,9 +251,6 @@
       // operatör
       this.man = { x: 44, tx: 44, step: 0, trayTimer: 0 };
 
-      this.chips = []; this.dust = []; this.smoke = []; this.sparks = [];
-      this.ripples = []; this.flow = [0, 0.25, 0.5, 0.75];
-
       const rnd = seedFrom(this.opts.machineName);
       this.v = {
         mastLen: 188 + rnd() * 14,
@@ -208,6 +263,8 @@
       this.running = false;
       this._staticDirty = true;
 
+      this.clearFieldDetails();
+      this.fieldPhase=null; this.strokeEnd=HEAD_BOT; this.headY=this.headTop();
       this.resize();
       if (typeof ResizeObserver !== "undefined") {
         this._ro = new ResizeObserver(() => this.resize());
@@ -260,8 +317,6 @@
       if (this._ro) this._ro.disconnect();
       if (IO) IO.unobserve(this.canvas);
       this.canvas.__rigController = null;
-      this.chips.length = this.dust.length = this.smoke.length =
-        this.sparks.length = this.ripples.length = 0;
       this.ctx && this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     }
 
@@ -272,6 +327,7 @@
     }
     setDepth(m) {
       if (this.destroyed || !Number.isFinite(Number(m))) return;
+      if(!this.opts.autoAdvance){this.setFieldRecord({depth:m});return;}
       this.depth = Math.max(0, Number(m)); this.rodCount = Math.floor(this.depth / ROD_METERS);
       this.displayDepth = this.depth; this.depthFlash = 1;
       this.reportDepth(true); this.renderFrame();
@@ -281,14 +337,63 @@
       this.opts.plannedDepth = Math.max(0, Number(m)); this.renderFrame();
     }
     getDepth() { return this.depth; }
+    clearFieldDetails(){
+      this.recordedAt=null;this.recordTimeText="";this.survey=null;this.run=null;this.stop=null;
+    }
+    setFieldRecord(data={}) {
+      if(this.destroyed || this.opts.autoAdvance)return;
+      if("azimuth" in data)this.opts.azimuth=bearing(data.azimuth);
+      if("survey" in data)this.survey=surveyAt(data.survey);
+      if("run" in data)this.run=recoveredRun(data.run);
+      if("recordedAt" in data){
+        this.recordedAt=timestamp(data.recordedAt);
+        this.recordTimeText=this.recordedAt===null?"":istanbulTime.format(this.recordedAt);
+      }
+      if("stop" in data){
+        const item=data.stop,start=timestamp(item?.startedAt);
+        this.stop=item && start!==null && String(item.reason||"").trim()?{startedAt:start,reason:String(item.reason).trim()}:null;
+      }
+      if(data.status && data.status!=="durak")this.stop=null;
+      if(numeric(data.plannedDepth))this.opts.plannedDepth=Math.max(0,Number(data.plannedDepth));
+      if(numeric(data.dip)) this.opts.dip=clamp(Number(data.dip),-90,90);
+      if(data.status!==undefined)this.status=this.opts.status=normalizeStatus(data.status);
+      if(data.phase!==undefined){
+        this.fieldPhase=Object.hasOwn(PHASES,data.phase)?data.phase:null;
+        this.phase=this.fieldPhase || "drill";
+        this.phaseT=0;
+      }
+      if(numeric(data.depth)){
+        this.depth=this.displayDepth=Math.max(0,Number(data.depth));
+        this.rodCount=Math.floor(this.depth/ROD_METERS);
+      }
+      if(numeric(data.phaseProgress))this.phaseT=clamp(Number(data.phaseProgress),0,1)*PHASES[this.phase].dur;
+      else if(this.fieldPhase==="drill" && numeric(data.depth))this.phaseT=(this.depth%ROD_METERS)/ROD_METERS*PHASES.drill.dur;
+      const t=this.phaseT/PHASES[this.phase].dur;
+      const feed=this.fieldPhase==="drill"?t:this.fieldPhase==="hold"?1:this.fieldPhase==="lift"?1-easeOutCubic(t):0;
+      this.headY=lerp(this.headTop(),HEAD_BOT,feed);
+      if(numeric(data.coreCount))this.coreCount=Math.max(0,Math.floor(data.coreCount));
+      this.reportDepth(true);this.notifyPhase();this.renderFrame();
+    }
     setSpeed(speed) { this.opts.speed = clamp(finite(speed, this.opts.speed), 0.1, 8); }
     setOptions(options = {}) {
       if (this.destroyed) return;
+      if(options.mode!==undefined || options.autoAdvance!==undefined){
+        const demo=options.mode!==undefined?options.mode==="demo":!!options.autoAdvance;
+        if(demo!==this.opts.autoAdvance){
+          this.clearFieldDetails();
+          this.opts.autoAdvance=demo;this.opPhase="work";this.phase="drill";this.phaseT=0;
+          this.walkX=0;this.rodVis=1;this.completed=this.completionPending=false;
+          this.fieldPhase=null;this.headY=this.headTop();this.notifyPhase();
+        }
+      }
+      if("azimuth" in options)this.opts.azimuth=bearing(options.azimuth);
+      if(numeric(options.dip))this.opts.dip=clamp(Number(options.dip),-90,90);
+      if(options.view!==undefined)this.opts.view=options.view==="card"?"card":"detail";
       if (options.status !== undefined) this.setStatus(options.status);
       if (options.plannedDepth !== undefined) this.setPlannedDepth(options.plannedDepth);
       if (options.initialDepth !== undefined) this.setDepth(options.initialDepth);
       if (options.speed !== undefined) this.setSpeed(options.speed);
-      for (const key of ["autoAdvance","autoCycle","showDepth"]) if (key in options) this.opts[key] = !!options[key];
+      for (const key of ["autoCycle","showDepth"]) if (key in options) this.opts[key] = !!options[key];
       if (options.machineName !== undefined) this.opts.machineName = String(options.machineName);
       if (/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(options.color || "")) this.opts.color = options.color;
       if (options.theme !== undefined) this.opts.theme = options.theme === "dark" ? "dark" : "light";
@@ -300,11 +405,13 @@
     getState() {
       const label = this.status === "pasif" ? "PARK HALİNDE" : this.status === "durak" ? "BEKLEME" : "AKTİF";
       const drilling = this.isDrilling();
-      return { status:this.status, phase:this.phase, operation:this.opPhase, phaseLabel:label,
+      const operationLabel=this.status!=="aktif"?label:titles[this.opPhase] || titles[this.opts.autoAdvance?this.phase:this.fieldPhase] || "Faz bildirilmedi";
+      return { operationLabel, azimuth:this.opts.azimuth, recordedAt:this.recordedAt, survey:this.survey?{...this.survey}:null,
+        lastRun:this.run?{...this.run}:null, stop:this.stop && this.status==="durak"?{...this.stop,minutes:Math.max(0,Math.floor((Date.now()-this.stop.startedAt)/60000))}:null, dip:this.opts.dip, view:this.opts.view, reportedPhase:this.fieldPhase, status:this.status, phase:this.phase, operation:this.opPhase, phaseLabel:label,
         depth:this.depth, plannedDepth:this.opts.plannedDepth, progress:this.opts.plannedDepth > 0 ? clamp(this.depth / this.opts.plannedDepth,0,1) : null,
         coreCount:this.coreCount, rodCount:this.rodCount, completed:this.completed,
         running:this.running, simulation:this.opts.autoAdvance, speed:this.opts.speed,
-        telemetry:{ simulated:true, rpm:drilling?Math.round(680+Math.sin(this.time*2)*18):0, pressure:drilling?+(42+Math.sin(this.time*1.7)*1.4).toFixed(1):0, flow:drilling?+(28+Math.sin(this.time*2.3)*0.8).toFixed(1):0 } };
+        telemetry:this.opts.autoAdvance?{ simulated:true, rpm:drilling?Math.round(680+Math.sin(this.time*2)*18):0, pressure:drilling?+(42+Math.sin(this.time*1.7)*1.4).toFixed(1):0, flow:drilling?+(28+Math.sin(this.time*2.3)*0.8).toFixed(1):0 }:null };
     }
     emitEvent(type, callback) {
       if (this.destroyed) return;
@@ -318,18 +425,19 @@
       }
     }
     notifyPhase() {
-      const key=this.status+":"+this.opPhase+":"+this.phase;
+      const key=this.status+":"+this.opPhase+":"+this.phase+":"+this.fieldPhase;
       if (key!==this._reportedPhase) { this._reportedPhase=key; this.emitEvent("phase","onPhaseChange"); }
     }
     newHole(plannedDepth) {
       if (this.destroyed) return;
       if (Number.isFinite(Number(plannedDepth))) this.opts.plannedDepth=Math.max(0,Number(plannedDepth));
+      this.clearFieldDetails();
       this.depth=this.displayDepth=this.coreCount=this.rodCount=0;
       this.completed=this.completionPending=false;this._reportedDepth=0;
-      this.rodVis=1;this.walkX=0;this.erect=0;this.rackRods=4;
+      this.rodVis=1;this.walkX=0;this.erect=!this.opts.autoAdvance && this.status!=="pasif"?1:0;this.rackRods=4;
       this.man.x=44;this.man.trayTimer=0;
-      this.opPhase="raise";this.opT=0;this.phase="drill";this.phaseT=0;
-      this.headY=this.headTop();this.chips=[];this.dust=[];this.smoke=[];this.sparks=[];
+      this.fieldPhase=null;this.opPhase=this.opts.autoAdvance?"raise":"work";this.opT=0;this.phase="drill";this.phaseT=0;
+      this.headY=this.headTop();
       this.emitEvent("newhole","onNewHole");this.notifyPhase();this.renderFrame();
     }
 
@@ -337,22 +445,9 @@
     erectEase() { return easeInOut(clamp(this.erect, 0, 1)); }
     curMastLen() { return this.v.mastLen * (0.55 + 0.45 * this.erectEase()); }
     headTop() { return -(this.curMastLen() - 46); }
-    mastSway() {
-      return this.isDrilling() ? Math.sin(this.time * 7.1) * 0.045 : 0;
-    }
-    mastAngleDeg() {
-      return LEAN_DEG + this.mastSway() + (1 - this.erectEase()) * TILT_DOWN;
-    }
-    headWorld() {
-      const a = this.mastAngleDeg() * RAD;
-      return {
-        x: BASE_X + this.walkX - this.headY * Math.sin(a),
-        y: BASE_Y + this.headY * Math.cos(a)
-      };
-    }
     isDrilling() {
       return this.status === "aktif" && this.opPhase === "work" &&
-        this.phase === "drill" && this.erect > 0.985;
+        this.phase === "drill" && (this.opts.autoAdvance || this.fieldPhase==="drill") && this.erect > 0.985;
     }
 
     /* ---------- güncelleme ---------- */
@@ -365,7 +460,7 @@
     update(dt) {
       dt = clamp(finite(dt), 0, 0.4);
       this.time += dt;
-      this.displayDepth = lerp(this.displayDepth, this.depth, clamp(dt * 6, 0, 1));
+      this.displayDepth = this.depth;
       this.depthFlash = Math.max(0, this.depthFlash - dt * 1.6);
 
       // mast kurulum/indirme hedefi
@@ -378,43 +473,19 @@
       this.spinSpeed = lerp(this.spinSpeed, targetSpin, clamp(dt * 4, 0, 1));
       this.spin += this.spinSpeed * dt;
 
+      if(!this.opts.autoAdvance)return;
       // operasyon yaşam döngüsü
       if (this.status === "aktif") this.updateOp(dt);
 
       if (this.status === "aktif" && this.opPhase === "work" && this.erect > 0.985) {
         this.updateCycle(dt);
       } else if (this.status !== "durak") {
-        const park = (this.status === "durak" && this.erect > 0.97) ? -112 : this.headTop();
+        const park = this.headTop();
         this.headY = lerp(this.headY, park, clamp(dt * 3, 0, 1));
       }
 
-      // efekt üretimi
-      if (this.isDrilling()) {
-        if (this.opts.quality !== "low") {
-          this.emit("chip", this.chips, dt, 4, 10, () => this.mkChip());
-          this.emit("dust", this.dust, dt, 1, 8, () => this.mkDust());
-        }
-        this._accRip = (this._accRip || 0) + dt * 1.6;
-        if (this._accRip >= 1 && this.ripples.length < 4) {
-          this._accRip = 0;
-          this.ripples.push({ age: 0, life: 1.3 });
-        }
-
-        // dönüş suyu akışı
-        for (let i = 0; i < this.flow.length; i++)
-          this.flow[i] = (this.flow[i] + dt * 0.55) % 1;
-      }
-      const walking = this.opPhase === "walkout" || this.opPhase === "walkin";
-      if (walking) {
-        this.emit("wdust", this.dust, dt, 6, 10, () => this.mkWalkDust());
-      }
-      if (this.status !== "pasif" && this.opts.quality !== "low" && this.opPhase !== "done") {
-        const rate = (this.status === "aktif" && this.opPhase !== "done") ? 3.6 : 1.1;
-        this.emit("smoke", this.smoke, dt, rate, 12, () => this.mkSmoke());
-      }
-      this.stepParticles(dt);
-      this.updateOperator(dt);
-      this.reportDepth();this.notifyPhase();
+      this.displayDepth=this.depth;
+      this.reportDepth(); this.notifyPhase();
     }
 
     updateOp(dt) {
@@ -472,21 +543,24 @@
         this.phaseT+=step;remaining-=step;
         const t=clamp(this.phaseT/def.dur,0,1),top=this.headTop();
         if (this.phase==="drill") {
-          this.headY=lerp(top,HEAD_BOT,easeInOut(t));
+          this.headY=lerp(top,HEAD_BOT,t);
           if (this.opts.autoAdvance) {
             this.depth+=ROD_METERS/def.dur*step;
             if (this.opts.plannedDepth>0 && this.depth>=this.opts.plannedDepth-1e-8) {
+              this.headY=lerp(top,HEAD_BOT,clamp(t-(this.depth-this.opts.plannedDepth)/ROD_METERS,0,1));
               this.depth=this.opts.plannedDepth;this.completionPending=true;
               this.phaseT=def.dur;
             }
           }
-        } else if (this.phase==="lift") this.headY=lerp(HEAD_BOT,top,easeOutCubic(t));
+        } else if(this.phase==="hold")this.headY=this.strokeEnd;
+        else if (this.phase==="lift") this.headY=lerp(this.strokeEnd,top,easeOutCubic(t));
         else this.headY=top;
         if (this.phaseT+1e-8<def.dur) break;
         this.phaseT=0;
         if (this.phase==="drill") {
-          this.rodCount++;this.phase="lift";
-        } else if (this.phase==="lift") this.phase=(this.completionPending || this.rodCount%this.opts.coreEveryRods===0)?"wl_down":"rodswing";
+          this.strokeEnd=this.headY;this.rodCount++;this.phase="hold";
+        } else if(this.phase==="hold")this.phase="lift";
+        else if (this.phase==="lift") this.phase=(this.completionPending || this.rodCount%this.opts.coreEveryRods===0)?"wl_down":"rodswing";
         else if (this.phase==="wl_down") this.phase="wl_grab";
         else if (this.phase==="wl_grab") this.phase="wl_up";
         else if (this.phase==="wl_up") { this.phase="core_transfer";this.man.trayTimer=PHASES.core_transfer.dur;this.depthFlash=1; }
@@ -502,147 +576,19 @@
       }
     }
 
-    /* ---------- operatör ---------- */
-    updateOperator(dt) {
-      const m = this.man;
-      if (this.status === "aktif") m.trayTimer = Math.max(0, m.trayTimer - dt);
-
-      const walking = ["lower", "walkout", "walkin", "raise"].includes(this.opPhase);
-      m.present = this.status !== "pasif" && !walking && this.opPhase !== "done";
-
-      if (!m.present) return;
-      if (this.status === "durak") { m.moving=false; return; }
-
-      if (this.phase === "core_transfer" && this.status === "aktif") m.tx = TRAY.x + 8;                  // karot taşıma
-      else if (this.status === "durak") m.tx = 52;               // yaslanma
-      else if (this.opPhase === "tripout") m.tx = 58;            // mast dibi
-      else if (this.phase === "rodswing") m.tx = 58;
-      else m.tx = 42;                                            // kumanda paneli
-
-      const dx = m.tx - m.x;
-      const sp = clamp(dx, -dt * 48, dt * 48);
-      m.x += sp;
-      m.moving = Math.abs(dx) > 1;
-      if (m.moving) m.step += dt * 9;
-    }
-
-    /* ---------- parçacıklar ---------- */
-    emit(key, arr, dt, rate, cap, mk) {
-      const k = "_acc_" + key;
-      this[k] = (this[k] || 0) + dt * rate;
-      while (this[k] >= 1) {
-        this[k] -= 1;
-        if (arr.length < cap) arr.push(mk());
-      }
-    }
-    mkChip() {
-      const ang = (70 + Math.random() * 110) * RAD;
-      const sp = 5 + Math.random() * 9;
-      return { x: BASE_X, y: BASE_Y, vx: Math.cos(ang) * sp, vy: -Math.sin(ang) * sp * 0.7,
-        age: 0, life: 0.7 + Math.random() * 0.5, r: 0.45 + Math.random() * 0.5,
-        c: Math.random() > 0.45 ? "#b59a76" : "#5d646f" };
-    }
-    mkDust() {
-      return { x: BASE_X + (Math.random() * 18 - 9), y: BASE_Y - 2,
-        vx: Math.random() * 8 - 4, vy: -7 - Math.random() * 7,
-        age: 0, life: 1.4 + Math.random() * 0.9, r: 3 + Math.random() * 4 };
-    }
-    mkWalkDust() {
-      const w = this.v.bodyW + 14;
-      const x0 = 96 - w / 2 + 14 + this.walkX;
-      const rear = this.opPhase === "walkout" ? x0 : x0 + w;
-      return { x: rear + (Math.random() * 10 - 5), y: 236 + Math.random() * 4,
-        vx: (this.opPhase === "walkout" ? -1 : 1) * (6 + Math.random() * 8),
-        vy: -4 - Math.random() * 5,
-        age: 0, life: 0.9 + Math.random() * 0.6, r: 2.5 + Math.random() * 3 };
-    }
-    mkSmoke() {
-      return { x: 96 + this.v.bodyW / 2 + 14 - 19 + this.walkX + Math.random() * 2, y: 150,
-        vx: -3 + Math.random() * 7, vy: -13 - Math.random() * 9,
-        age: 0, life: 1.6 + Math.random() * 1.1, r: 2.6 + Math.random() * 4 };
-    }
-    mkSpark() {
-      const ang = (60 + Math.random() * 60) * RAD;
-      const sp = 50 + Math.random() * 55;
-      return { x: BASE_X, y: BASE_Y, vx: Math.cos(ang) * sp * (Math.random() > 0.5 ? 1 : -1),
-        vy: -Math.sin(ang) * sp, age: 0, life: 0.22 + Math.random() * 0.2 };
-    }
-    stepParticles(dt) {
-      for (const p of this.chips) { p.age += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 80 * dt; }
-      for (const d of this.dust) { d.age += dt; d.x += d.vx * dt; d.y += d.vy * dt; d.r += dt * 4; }
-      for (const s of this.smoke) { s.age += dt; s.x += s.vx * dt; s.y += s.vy * dt; s.r += dt * 4.5; }
-      for (const k of this.sparks) { k.age += dt; k.x += k.vx * dt; k.y += k.vy * dt; k.vy += 160 * dt; }
-      for (const r of this.ripples) r.age += dt;
-      this.chips = this.chips.filter(p => p.age < p.life);
-      this.dust = this.dust.filter(p => p.age < p.life);
-      this.smoke = this.smoke.filter(p => p.age < p.life);
-      this.sparks = this.sparks.filter(p => p.age < p.life);
-      this.ripples = this.ripples.filter(p => p.age < p.life);
-    }
-
-    /* ---------- statik katman ---------- */
-    buildStatic() {
-      if (!this._static) this._static=document.createElement("canvas");
-      const c=this._static.getContext("2d"),P=PALETTES[this.opts.theme];
-      this._static.width=this.canvas.width;this._static.height=this.canvas.height;
-      c.fillStyle=P.sky;c.fillRect(0,0,this._static.width,this._static.height);
-      c.setTransform(this.dpr*this.scaleX,0,0,this.dpr*this.scaleY,this.offsetX*this.dpr,this.offsetY*this.dpr);
-      const sky=c.createLinearGradient(0,0,0,GROUND_Y);sky.addColorStop(0,P.sky);sky.addColorStop(1,P.horizon);c.fillStyle=sky;c.fillRect(0,0,200,320);
-      c.fillStyle=P.line;
-      for(let y=46;y<220;y+=12)for(let x=8;x<200;x+=12)c.fillRect(x,y,.6,.6);
-      poly(c,[[0,210],[15,191],[39,203],[76,164],[98,182],[121,173],[157,199],[185,186],[200,195],[200,242],[0,242]],P.far);
-      poly(c,[[0,225],[30,209],[49,216],[86,195],[112,213],[145,200],[168,217],[200,207],[200,243],[0,243]],P.mountain);
-      poly(c,[[76,164],[98,182],[88,177],[79,183],[74,178],[64,183]],this.opts.theme==="dark"?"#42606b":"#edf4f3");
-      poly(c,[[30,209],[49,216],[40,225],[25,222],[0,236],[0,225]],P.ground);
-      const terrain=c.createLinearGradient(0,227,0,246);terrain.addColorStop(0,P.ground);terrain.addColorStop(1,P.rock[0]);c.fillStyle=terrain;c.fillRect(0,237,200,9);
-      // Schematic strata. Geometry represents no specific lithology or scale.
-      poly(c,[[0,245],[200,245],[200,257],[155,260],[110,255],[70,263],[0,256]],P.rock[0]);
-      poly(c,[[0,256],[70,263],[110,255],[155,260],[200,257],[200,279],[136,274],[84,284],[0,271]],P.rock[1]);
-      poly(c,[[0,271],[84,284],[136,274],[200,279],[200,320],[0,320]],P.rock[2]);
-      line(c,[[0,256],[70,263],[110,255],[155,260],[200,257]],P.line,.6);
-      line(c,[[0,271],[84,284],[136,274],[200,279]],P.line,.6);
-      const rnd=seedFrom(this.opts.machineName+"geology");
-      for(let i=0;i<110;i++) { const x=rnd()*200,y=246+rnd()*43;c.fillStyle=P.line;c.fillRect(x,y,.5+rnd(),.5); }
-      line(c,[[120,248],[131,261],[140,278],[145,288]],this.opts.theme==="dark"?"#b49a61":"#ac9972",2.5);
-      line(c,[[126,254],[119,264],[125,272]],this.opts.theme==="dark"?"#b49a61":"#ac9972",1);
-      line(c,[[0,243],[200,243]],P.line,1);
-      c.save();c.translate(BASE_X,BASE_Y);c.rotate(LEAN_DEG*RAD);
-      box(c,-4,0,8,44,2,"#15232b");line(c,[[-4,0],[-4,43]],"#607987",.6);
-      box(c,-5.5,-9,11,12,1.5,"#334750");box(c,-5.5,-7,11,2,1,this.opts.color);
-      c.restore();
-      box(c,PIT.x,PIT.y,PIT.w,PIT.h,3,"#203c44");
-      line(c,[[PIT.x,PIT.y+1],[PIT.x+PIT.w,PIT.y+1]],"#92adb0",1.2);
-      box(c,TRAY.x,TRAY.y,TRAY.w,TRAY.h,1.5,"#75878b");box(c,TRAY.x+1.5,TRAY.y+1.5,TRAY.w-3,TRAY.h-3,1,"#d0c4a1");
-      for(let i=1;i<6;i++)line(c,[[TRAY.x+i*TRAY.w/6,TRAY.y+1],[TRAY.x+i*TRAY.w/6,TRAY.y+TRAY.h-1]],"#7a816e",.6);
-      for(const x of [12,188]) { box(c,x-2,233,4,9,1,"#f68a40");box(c,x-2,236,4,1.5,0,"#ffe7cb");box(c,x-3.5,241,7,1.5,1,"#334850"); }
-      line(c,[[91,273],[111,273]],P.muted,.5);label(c,"ŞEMATİK KESİT",114,275,4.1,P.muted,600);
-      this._staticDirty=false;
-    }
-
     renderFrame() {
       if (this.destroyed) return;
-      const ctx = this.ctx;
-      if (this._staticDirty) this.buildStatic();
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-      ctx.drawImage(this._static, 0, 0);
-      ctx.setTransform(this.dpr * this.scaleX, 0, 0, this.dpr * this.scaleY, this.offsetX * this.dpr, this.offsetY * this.dpr);
-
-      ctx.save();ctx.beginPath();ctx.rect(0,0,LOGICAL_W,LOGICAL_H);ctx.clip();
-
-      this.drawIsometricRig(ctx);
-      this.drawHUD(ctx);
-      ctx.restore();
-    }
-
-    drawIsometricRig(c) {
-      const accent = this.opts.color;
-      const top = shade(accent, 1.15), side = shade(accent, .82), end = shade(accent, .66);
+      const c = this.ctx, dark = this.opts.theme === "dark";
+      const accent = this.opts.color, top = shade(accent, 1.15), side = shade(accent, .82), end = shade(accent, .66);
+      const ink = dark ? "#f0f2f4" : "#252c32";
+      c.setTransform(1,0,0,1,0,0);
+      c.clearRect(0,0,this.canvas.width,this.canvas.height);
+      const scale = this.dpr*this.scaleX;
+      c.setTransform(scale,0,0,scale,this.offsetX*this.dpr,this.offsetY*this.dpr);
       c.save();
-      c.translate(0, 116);
-      c.scale(LOGICAL_W / 320, LOGICAL_W / 320);
+      c.beginPath(); c.rect(0,0,320,258); c.clip();
       // One orthographic projection for the chassis, drill axis and accessories.
-      const angle=90 - this.mastAngleDeg()*Math.PI/180;
+      const angle=lerp(2,-this.opts.dip,this.erectEase())*Math.PI/180;
       const cos=Math.cos(angle), sin=Math.sin(angle);
       const pivot=sin>=0 ? 110-Math.min(110,30/Math.max(.001,sin))
         : -114+Math.min(114,30/Math.max(.001,-sin));
@@ -665,7 +611,7 @@
         face([p(1,0,0),p(1,1,0),p(1,1,1),p(1,0,1)],colors[2]);
         face([p(0,0,1),p(1,0,1),p(1,1,1),p(0,1,1)],colors[0]);
       }
-      const machinePanels=[top,side,end], black=["#444044","#29272a","#17171b"], metal=["#f2f1ed","#b7bbca","#858a99"];
+      const yellow=[top,side,end], black=["#444044","#29272a","#17171b"], metal=["#f2f1ed","#b7bbca","#858a99"];
       // The tray stays at the collar when the crawler moves to another hole.
       block(71,31,0,35,15,2,["#e1a347","#aa712b","#87592b"]);
       const cores=Math.min(this.coreCount,4);
@@ -713,33 +659,33 @@
       track(-22);
       block(-58,-15,11,76,32,9,black);
       track(12);
-      block(-66,-20,18,88,38,8,machinePanels);
-      block(-66,-18,26,40,34,21,machinePanels);
-      block(-24,-15,26,36,30,15,machinePanels);
+      block(-66,-20,18,88,38,8,yellow);
+      block(-66,-18,26,40,34,21,yellow);
+      block(-24,-15,26,36,30,15,yellow);
       if(this.opts.quality==="high"){
-        block(-62,-14,47,30,22,1.4,[shade(accent,.94),shade(accent,.77),shade(accent,.62)]);
-        for(let i=0;i<6;i++)stroke([-59+i*4,-11,48.5],[-59+i*4,5,48.5],shade(accent,.48),1.2);
-        for(let i=0;i<7;i++)stroke([-61+i*3,16.1,31],[-61+i*3,16.1,41],shade(accent,.58),1.15);
+        block(-62,-14,47,30,22,1.4,["#e0a82d","#c28c22","#996d20"]);
+        for(let i=0;i<6;i++)stroke([-59+i*4,-11,48.5],[-59+i*4,5,48.5],"#715e37",1.2);
+        for(let i=0;i<7;i++)stroke([-61+i*3,16.1,31],[-61+i*3,16.1,41],"#9d7028",1.15);
         block(-22,15,28,14,2,10,black);
         stroke([-20,17.2,34],[-12,17.2,34],"#879696",1.8);
       }
       stroke([-24,7,25],rail(pivot-15,7,-2),"#535052",5);
       stroke([-24,7,25],rail(pivot-10,7,-2),"#cdd0cc",2.3);
-      block(-114,-7,0,232,14,5,machinePanels,rail);
+      block(-114,-7,0,232,14,5,yellow,rail);
       for(const y of [-6,5])block(-113,y,5,228,2.5,3,metal,rail);
       block(-103,-5,8,62,8,7,metal,rail);
-      block(105,-10,0,10,20,13,machinePanels,rail);
+      block(105,-10,0,10,20,13,yellow,rail);
       block(117,-17,-5,7,34,5,black,rail);
       const feed=clamp((this.headY-this.headTop())/(HEAD_BOT-this.headTop()),0,1);
       const head=-43+79*feed;
       const t=clamp(this.phaseT/PHASES[this.phase].dur,0,1);
-      const jaw=this.phase==="drill"?0:this.phase==="clamp"?1-easeInOut(t):1;
+      const jaw=this.phase==="drill"?0:this.phase==="hold"?easeInOut(t):this.phase==="clamp"?1-easeInOut(t):1;
       for(const sign of [-1,1]){
         const y=sign*(3.3+3*(1-jaw));
         block(108,y-1.6,10,6,3.2,4,black,rail);
       }
-      const joint=["drill","clamp"].includes(this.phase)?head+19:
-        -24+79*clamp((HEAD_BOT-this.headTop())/(HEAD_BOT-this.headTop()),0,1);
+      const joint=["drill","hold","clamp"].includes(this.phase)?head+19:
+        -24+79*clamp((this.strokeEnd-this.headTop())/(HEAD_BOT-this.headTop()),0,1);
       stroke(rail(joint,0,10),rail(114+18*this.rodVis,0,10),"#595763",3.2);
       stroke(rail(joint,0,11),rail(114+18*this.rodVis,0,11),"#d5d6df",1.2);
       block(head-13,-9,7,24,18,13,black,rail);
@@ -778,26 +724,54 @@
         stroke(start,[start[0]+28,start[1],start[2]],"#e7d6b1",2.5);
       }
       c.restore();
-      c.restore();
-    }
+      if(this._ownsAria)this.canvas.setAttribute("aria-label",this.opts.machineName);
+      if(this.opts.view==="detail")label(c,fitName(this.opts.machineName),16,19,9,ink,750);
+      function fitName(name){ c.font="750 9px system-ui";return fitText(c,name,200); }
+      const state=this.getState();
+      if(this.netCanvas){
+        const net=this.netCanvas, side=Math.max(1,Math.round((net.clientWidth || 320)*this.dpr));
+        const m=state.survey;
+        const key=[side,dark,state.azimuth,state.dip,m?.depth,m?.azimuth,m?.dip].join("/");
+        if(this.netKey!==key){
+          this.netKey=key;net.width=net.height=side;
+          drawStereonet(net.getContext("2d"),side/2,side/2,side*.485,state,dark);
+          net.setAttribute("aria-label","Plan azimutu "+(state.azimuth??"—")+"°, eğim "+signedDip(state.dip)+(m?", survey "+m.azimuth+"°, "+signedDip(m.dip):""));
+        }
+      }
+      const az=state.azimuth===null?"—":trNumber.format(state.azimuth)+"°";
+      label(c,"Azimut "+az+"   ·   Eğim "+signedDip(state.dip),16,32,7.4,ink,650);
+      if(this.opts.view==="detail"){
+        if(!this.netCanvas)drawStereonet(c,278,76,27,state,dark,true);
+        const surveyInk=dark?"#6fe7e0":"#007875";
+        if(state.survey){
 
-    drawHUD(ctx) {
-      const P=PALETTES[this.opts.theme],state=this.getState();
-      if(this._ownsAria && this.canvas.getAttribute("aria-label")!==this.opts.machineName)this.canvas.setAttribute("aria-label",this.opts.machineName);
-      if(!this.opts.showDepth)return;
-      box(ctx,7,288,186,26,4,P.panel);
-      const percent=state.progress===null?null:Math.round(state.progress*100);
-      label(ctx,"DERİNLİK",14,296,4.3,P.muted,700);
-      ctx.font="700 10px ui-monospace,Consolas,monospace";ctx.fillStyle=P.ink;ctx.fillText(this.displayDepth.toFixed(1),14,308);
-      const length=ctx.measureText(this.displayDepth.toFixed(1)).width;label(ctx,"m",16+length,308,5.8,P.muted,600);
-      ctx.textAlign="right";label(ctx,this.opts.plannedDepth>0?"HEDEF "+this.opts.plannedDepth.toFixed(0)+" m":"HEDEF TANIMSIZ",185,296,4.3,P.muted,600);
-      label(ctx,percent===null?"—":percent+"%",185,307,8,P.ink,700);ctx.textAlign="left";
-      box(ctx,80,304,75,2.5,1,P.line);if(state.progress!==null)box(ctx,80,304,75*state.progress,2.5,1,this.opts.color);
+          const m=state.survey;
+          label(c,"Survey · "+trNumber.format(m.depth)+" m   /   Az "+trNumber.format(m.azimuth)+"°   /   Eğim "+signedDip(m.dip),16,211,7.1,surveyInk,650);
+        }
+        if(state.lastRun){
+          const r=state.lastRun,f=n=>trNumber.format(n);
+          label(c,"Manevra "+f(r.from)+"–"+f(r.to)+" m   ·   İlerleme "+f(r.advance)+" m   ·   Karot "+f(r.recovered)+" m   ·   TCR %"+f(r.tcr),16,221,6.7,ink,650);
+        }
+      }
+      c.textAlign="right";c.font="650 8px system-ui";label(c,fitText(c,state.stop?state.stop.reason+" · "+state.stop.minutes+" dk":state.operationLabel,150),304,19,8,ink,650);c.textAlign="left";
+      if(this.opts.showDepth){
+        line(c,[[16,224],[304,224]],dark?"rgba(210,220,230,.28)":"rgba(35,47,58,.20)",.7);
+        label(c,"DERİNLİK",16,238,6.4,ink,650);
+        label(c,this.displayDepth.toFixed(1)+" m",16,251,10.8,ink,750);
+        if(!state.simulation)label(c,"Son kayıt  "+(this.recordTimeText||"—"),88,248,6.2,ink,600);
+        if(this.opts.view==="detail" && state.progress!==null){
+          c.textAlign="right";label(c,"HEDEF  "+this.opts.plannedDepth+" m",304,239,7.3,ink,650);c.textAlign="left";
+          label(c,Math.round(state.progress*100)+"%",178,249,8,ink,650);
+          box(c,210,246,94,2,1,dark?"#545c62":"#d9dde0");
+          if(state.progress>0)box(c,210,246,94*state.progress,2,1,ink);
+        }
+      }
+      c.restore();
     }
   }
 
   const RigAnim = {
-    version: "3.0.0",
+    version: "5.2.0",
     mount(canvasElement, options) {
       if (!canvasElement || !canvasElement.getContext) {
         throw new Error("RigAnim.mount requires a canvas element.");

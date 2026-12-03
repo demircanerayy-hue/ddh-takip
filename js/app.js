@@ -1,5 +1,5 @@
 import { PRELOADED_KUYULAR, PRELOADED_GUNLUK, PRELOADED_DURAKLAMALAR, PRELOADED_NEXTID } from './data.js';
-import { RigAnim } from './ddhRigAnim.js?v=rig-isometric-1';
+import { RigAnim } from './ddhRigAnim.js?v=rig-5-2-0';
 // ── SABITLER ────────────────────────────────────────────────
 const DEFAULT_APP_SETTINGS = {
   version: 1,
@@ -1886,7 +1886,7 @@ function renderMachineDetail(machine){
   <section class="detail-panel"><div class="detail-panel-head"><span>KUYU GEÇMİŞİ</span><strong>${esc(period.label)} kuyuları</strong></div><div class="machine-history">${holes.map(k=>`<button onclick="kuyuGecmisi('${esc(k.no)}')"><i style="background:${MAKINE_RENK[machine]||'#3e6ae1'}"></i><span><strong>${esc(k.no||'—')}</strong><small>${fmtDate(k.bas)} · ${esc(k.mevkii||k.saha||'—')}</small></span><b>${k.bit&&k.bit<=period.bit?'Tamamlandı':'Dönemde aktif'}</b><em>→</em></button>`).join('')||'<div class="detail-empty">Seçili dönemde kuyu kaydı yok.</div>'}</div></section>`;
   _detailRigController?.destroy?.();
   const canvas=document.getElementById(canvasId);
-  if(canvas) _detailRigController=RigAnim.mount(canvas,{status:operationHole?'aktif':'pasif',machineName:machine,color:MAKINE_RENK[machine]||'#3e6ae1',showDepth:false,initialDepth:liveDepth});
+  if(canvas) _detailRigController=RigAnim.mount(canvas,{autoAdvance:true,status:operationHole?'aktif':'pasif',machineName:machine,color:MAKINE_RENK[machine]||'#3e6ae1',showDepth:false,initialDepth:liveDepth});
 }
 function showMachineDetail(machine){
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active')); document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
@@ -1931,6 +1931,7 @@ function renderMachinesMega(){
     const kuyu=(db.kuyular||[]).find(k=>makineEslesir(k.makine,makine)&&isAktifKuyu(k));
     const depth=liveHoleDepth(kuyu,makine);
     const controller=RigAnim.mount(canvas,{
+      autoAdvance:true,
       status:kuyu?'aktif':'pasif',
       machineName:makine,
       color:MAKINE_RENKLER_V2[makine]||MAKINE_RENK[makine]||'#606363',
@@ -7565,6 +7566,7 @@ function renderSondajAnim() {
       if (canvas) {
         const rigStatus = durum === 'durak' ? 'durak' : durum === 'aktif' ? 'aktif' : 'pasif';
         const ctrl = RigAnim.mount(canvas, {
+          autoAdvance:true,
           status: rigStatus,
           machineName: makine,
           color: rigRenk,
