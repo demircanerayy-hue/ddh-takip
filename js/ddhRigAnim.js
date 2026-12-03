@@ -602,7 +602,7 @@
       const rigHeight = this.tallCard ? this.layoutHeight - 208 : 174;
       const rigCenter = this.tallCard ? 49 + rigHeight / 2 : 122;
       const wideDetail = this.opts.view === "detail" && !this.netCanvas;
-      const rigWidth = wideDetail ? 206 : 304;
+      const rigWidth = wideDetail ? 200 : 278;
       const rigZoom = Math.min(this.tallCard ? 3 : 1.75, rigWidth / (right-left), rigHeight / (low-high));
       const rigX = wideDetail ? 110 : 160;
       const project=point=>{
@@ -732,8 +732,6 @@
       }
       c.restore();
       if(this._ownsAria)this.canvas.setAttribute("aria-label",this.opts.machineName);
-      if(this.opts.view==="detail")label(c,fitName(this.opts.machineName),16,19,13,ink,750);
-      function fitName(name){ c.font="750 9px system-ui";return fitText(c,name,200); }
       const state=this.getState();
       if(this.netCanvas){
         const net=this.netCanvas, side=Math.max(1,Math.round((net.clientWidth || 320)*this.dpr));
@@ -745,11 +743,8 @@
           net.setAttribute("aria-label","Plan azimutu "+(state.azimuth??"—")+"°, eğim "+signedDip(state.dip)+(m?", survey "+m.azimuth+"°, "+signedDip(m.dip):""));
         }
       }
-      const az=state.azimuth===null?"—":trNumber.format(state.azimuth)+"°";
-      label(c,"Azimut "+az+"   ·   Eğim "+signedDip(state.dip),16,40,this.tallCard?15:12,ink,650);
       if (!this.netCanvas && this.tallCard) {
         const netY = this.layoutHeight - 90;
-        label(c,"STEREONET",16,netY-90,15,ink,750);
         drawStereonet(c,160,netY,79,state,dark,true);
       }
       if(this.opts.view==="detail"){
@@ -765,7 +760,6 @@
           label(c,"Manevra "+f(r.from)+"–"+f(r.to)+" m   ·   İlerleme "+f(r.advance)+" m   ·   Karot "+f(r.recovered)+" m   ·   TCR %"+f(r.tcr),16,221,6.7,ink,650);
         }
       }
-      c.textAlign="right";c.font=(this.tallCard?"750 15px":"750 12px")+" system-ui";label(c,fitText(c,state.stop?state.stop.reason+" · "+state.stop.minutes+" dk":state.operationLabel,this.tallCard?288:150),304,19,this.tallCard?15:12,ink,750);c.textAlign="left";
       if(this.opts.showDepth){
         line(c,[[16,224],[304,224]],dark?"rgba(210,220,230,.28)":"rgba(35,47,58,.20)",.7);
         label(c,"DERİNLİK",16,238,6.4,ink,650);

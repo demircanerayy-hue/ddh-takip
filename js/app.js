@@ -1,5 +1,5 @@
 import { PRELOADED_KUYULAR, PRELOADED_GUNLUK, PRELOADED_DURAKLAMALAR, PRELOADED_NEXTID } from './data.js';
-import { RigAnim } from './ddhRigAnim.js?v=rig-5-2-2';
+import { RigAnim } from './ddhRigAnim.js?v=rig-5-2-3';
 // ── SABITLER ────────────────────────────────────────────────
 const DEFAULT_APP_SETTINGS = {
   version: 1,
