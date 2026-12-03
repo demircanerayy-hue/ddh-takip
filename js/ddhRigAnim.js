@@ -142,6 +142,7 @@
   class RigController {
     constructor(canvas, options = {}) {
       this.canvas = canvas;
+      this.fillCanvas = options.fillCanvas === true;
       this.ctx = canvas.getContext("2d");
       if (!this.ctx) throw new Error("RigAnim requires a Canvas 2D context.");
       if (canvas.__rigController) canvas.__rigController.destroy();
@@ -238,7 +239,9 @@
       const w = Math.round(cssW * dpr), h = Math.round(cssH * dpr);
       if (this.canvas.width !== w) this.canvas.width = w;
       if (this.canvas.height !== h) this.canvas.height = h;
-      this.scaleX = this.scaleY = Math.min(cssW / LOGICAL_W, cssH / LOGICAL_H);
+      const fitScale = Math.min(cssW / LOGICAL_W, cssH / LOGICAL_H);
+      this.scaleX = this.fillCanvas ? cssW / LOGICAL_W : fitScale;
+      this.scaleY = this.fillCanvas ? cssH / LOGICAL_H : fitScale;
       this.offsetX = (cssW - LOGICAL_W * this.scaleX) / 2;
       this.offsetY = (cssH - LOGICAL_H * this.scaleY) / 2;
       this._staticDirty = true;
