@@ -8,7 +8,7 @@ const DEFAULT_APP_SETTINGS = {
     firmaAdi: 'Sondaj Operasyon Platformu',
     isletmeAdi: '',
     birimAdi: '',
-    logoUrl: './assets/corevia-wordmark.png?v=20261203'
+    logoUrl: './assets/corevia-wordmark-transparent.png'
   },
   makineler: [
     {ad:'GS-200', renk:'#171a20', vardiyaMaxMetraj:60, aktif:true, aliases:['GS 200']},
@@ -693,7 +693,7 @@ function normalizeAppSettings(raw){
   const def = DEFAULT_APP_SETTINGS;
   const firmaSrc = src.firma || {};
   const savedLogoUrl = String(firmaSrc.logoUrl || '').trim();
-  const previousLogo = /^(?:\.\/)?assets\/corevia-(?:wordmark\.png|mark\.png|logo\.svg)(?:\?v=20261202-1)?$/.test(savedLogoUrl);
+  const previousLogo = /^(?:\.\/)?assets\/corevia-(?:wordmark\.png|mark\.png|logo\.svg)(?:\?v=(?:20261202-1|20261203))?$/.test(savedLogoUrl);
   const legacyBrand=/(?:ddh\s*takip|g\u00fcm\u00fc\u015fta\u015f|gumustas)/i.test([firmaSrc.uygulamaAdi,firmaSrc.firmaAdi,firmaSrc.isletmeAdi].filter(Boolean).join(' '));
   const finansSrc = src.finans || {};
   const machines = Array.isArray(src.makineler) && src.makineler.length ? src.makineler : def.makineler;
