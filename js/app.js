@@ -5643,6 +5643,123 @@ function yillikKabulKartlari(yil, gercek){
   ];
 }
 
+function farkDetayi(wrap,yil,period,gercek){
+  const card=wrap.children[2];
+  card.setAttribute('role','button');
+  card.setAttribute('aria-haspopup','dialog');
+  card.tabIndex=0;
+  card.style.cursor='pointer';
+  card.querySelector('.k-note').textContent='Gerçekleşen − hakediş · Kuyu detayları ↗';
+  card.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();card.click();}};
+  card.onclick=()=>{
+    const dlg=document.createElement('dialog');
+    dlg.style.cssText='margin:auto;width:min(850px,95vw);max-height:88vh;padding:18px;border:0;border-radius:16px;color:#163347;background:#f6fafc;box-shadow:0 24px 80px #0005;font:14px/1.5 system-ui';
+    dlg.setAttribute('aria-label','Kuyu bazında fark');
+    dlg.innerHTML=`<style>
+      dialog.fark::backdrop{background:#102639aa}
+      dialog.fark button,dialog.fark input{font:inherit;padding:6px 10px;border-radius:7px;border:1px solid #becfd9;background:white;color:#163347;max-width:100%}
+      dialog.fark button{cursor:pointer}
+      dialog.fark summary{cursor:pointer;font-weight:650;padding:8px 0}
+      dialog.fark table{width:100%;border-collapse:collapse;background:white;color:#163347;font:13px system-ui;font-variant-numeric:tabular-nums}
+      dialog.fark th,dialog.fark td{padding:9px;text-align:right;white-space:nowrap;color:inherit;border-bottom:1px solid #dae6ec}
+      dialog.fark th{position:sticky;top:0;background:#183b50;color:white}
+      dialog.fark td:first-child,dialog.fark th:first-child{text-align:left}
+    </style><button style="float:right">Kapat ×</button>
+    <strong style="font-size:19px">${yil} · Kuyu bazında fark</strong>
+    <div class="sonuc"></div>
+    <details><summary>Kuyu hakedişlerini içe aktar</summary>
+    <p>Her satırda kuyu numarası ve net metre olmalı. Örnek BYA-001:120,50. Dosya, bu yılın önceki kuyu dağılımını değiştirir. Aylık toplamlar korunur.</p>
+    <input type="file" accept=".txt"><button disabled>Dağılımı kaydet</button><div role="status"></div></details>`;
+    dlg.className='fark';
+    document.body.append(dlg);
+    dlg.querySelector('button').onclick=()=>dlg.close();
+    dlg.onclose=()=>{dlg.remove();card.focus();};
+    const data=dlg.querySelector('.sonuc');
+    const aylar=Object.values(db.butce?.kabul?.[yil]||{});
+    const cents=v=>Math.round(v*100);
+    const fmt=v=>ozetFmt(v/100,2);
+    const signed=v=>(v>0?'+':'')+fmt(v);
+    const accepted=aylar.reduce((s,a)=>s+cents(a.m),0);
+    const confirmed=aylar.filter(a=>!a.gecici).reduce((s,a)=>s+cents(a.m),0);
+    function draw(){
+      const h=db.butce?.kuyuKabul?.[yil];
+      if(!h||aylar.length!==12){data.textContent='Karşılaştırma için aylık toplamlar ve kuyu dağılımı gereklidir.';return;}
+      const raw=new Map();
+      for(const r of db.gunluk||[]){
+        if(!ozetInPeriod(r.tarih,period)||!MAKINELER.some(m=>makineEslesir(r.makine,m)))continue;
+        for(const e of ozetKuyuPaylari(r)){
+          if(!e.metre||iptalGmpz(e.no))continue;
+          let no=String(e.no).trim().toUpperCase();
+          if(yil===2026&&/^ES-8[3-6]$/.test(no))no='ES-KAT29';
+          raw.set(no,(raw.get(no)||0)+e.metre);
+        }
+      }
+      const rows=[...new Set([...raw.keys(),...Object.keys(h)])].map(no=>{
+        const g=cents(raw.get(no)||0),k=Object.hasOwn(h,no)?cents(h[no]):null;
+        return {no,g,k,d:g-(k||0)};
+      }).sort((a,b)=>Math.abs(b.d)-Math.abs(a.d));
+      const other=accepted-rows.reduce((s,r)=>s+(r.k||0),0);
+      const matched=rows.filter(r=>r.k!==null&&r.d);
+      const pending=rows.filter(r=>r.k===null);
+      const dec=pending.filter(r=>yil===2026&&/^BYA-(996|100[2-9]|101[0-6])$/.test(r.no));
+      const total=arr=>arr.reduce((s,r)=>s+r.d,0);
+      const gap=cents(gercek)-accepted;
+      data.innerHTML=`<p style="background:#dceef0;padding:12px;border-radius:8px">Gerçekleşen ${fmt(cents(gercek))} m − hakediş ${fmt(accepted)} m = <b>${signed(gap)} m</b> ${accepted!==confirmed?'(geçici dahil)':''}</p>
+      <div>Hakediş satırı bulunan kuyuların net farkı <b>${signed(total(matched))} m</b></div>
+      <div>Kuyu eşleşmesi olmayan delgi ${fmt(total(pending))} m − dağıtılmamış hakediş ${fmt(other)} m = <b>${signed(total(pending)-other)} m</b></div>
+      <p>${dec.length&&total(dec)===other?'BYA-996 ve BYA-1002–1016 toplamı geçici tutarla eşleşiyor. Aralık kuyu listesiyle teyit edilmeli. ':''}${yil===2026?'Ocak–kasım belgeleri esas alındı. ES-83–86 tek kalemdir. ':''}Çok kuyulu günlerde ayrı ilerleme yoksa metre eşit paylaştırılır. Boş hakediş, kabul edilmediği anlamına gelmez.</p>
+      <input type="search" placeholder="Kuyu ara" aria-label="Kuyu ara">
+      <div class="liste"></div>`;
+      const list=data.querySelector('.liste');
+      function show(){
+        list.replaceChildren();
+        const q=data.querySelector('input').value.trim().toUpperCase();
+        for(const [label,group] of [['Farklı kuyular',matched],['Hakediş satırı bulunmayanlar',pending],['Eşleşenler',rows.filter(r=>r.k!==null&&!r.d)]]){
+          const found=group.filter(r=>r.no.includes(q));
+          if(!found.length)continue;
+          const section=document.createElement('details');
+          section.open=label!=='Eşleşenler'||!!q;
+          section.innerHTML=`<summary>${label} (${found.length})</summary><div style="overflow:auto;max-height:33vh"><table><thead><tr><th>Kuyu</th><th>Delgi (m)</th><th>Hakediş (m)</th><th>Fark (m)</th><th>Not</th></tr></thead><tbody></tbody></table></div>`;
+          const body=section.querySelector('tbody');
+          for(const {no,g,k,d} of found){
+            const tr=body.insertRow();
+            for(const v of [no==='ES-KAT29'?'ES-83–86 · KAT29':no,fmt(g),k===null?'—':fmt(k),k===null?'—':signed(d),k===null?'Dağılım yok':k<0?'İade':!g?'Günlük kayıt yok':''])tr.insertCell().textContent=v;
+            tr.cells[3].style.color=d<0?'#a13b25':'#006655';
+          }
+          list.append(section);
+        }
+        if(!list.children.length)list.textContent='Kuyu bulunamadı.';
+      }
+      data.querySelector('input').oninput=show;show();
+    }
+    draw();
+    const file=dlg.querySelector('[type=file]'),saveBtn=dlg.querySelector('details:last-child button'),msg=dlg.querySelector('[role=status]');
+    let map;
+    file.onchange=async()=>{
+      saveBtn.disabled=true;map={};
+      if(!file.files.length)return;
+      for(const line of (await file.files[0].text()).trim().split(/\r?\n/)){
+        const a=line.trim().match(/^([A-Z0-9_-]+):(-?\d{1,7}(?:[.,]\d{1,2})?)$/);
+        if(!a||Object.hasOwn(map,a[1])||iptalGmpz(a[1])){msg.textContent='Geçersiz veya tekrarlanan satır.';return;}
+        map[a[1]]=Number(a[2].replace(',','.'));
+      }
+      const sum=Object.values(map).reduce((s,v)=>s+cents(v),0);
+      msg.textContent=Object.keys(map).length+' kalem · '+fmt(sum)+' m'+(sum===confirmed?'':' · Kesin aylık toplamla eşleşmiyor');
+      saveBtn.disabled=sum!==confirmed;
+    };
+    saveBtn.onclick=async()=>{
+      saveBtn.disabled=true;file.disabled=true;
+      try{
+        await set(ref(fbDb,'data/butce/kuyuKabul/'+yil),map);
+        db.butce.kuyuKabul ||= {};
+        db.butce.kuyuKabul[yil]=map;
+        saveLocalBackup();draw();msg.textContent='Kaydedildi.';
+      }catch{msg.textContent='Kaydedilemedi.';saveBtn.disabled=false;}
+      file.disabled=false;
+    };
+    dlg.showModal();
+  };
+}
 function kabulFormu(wrap,yil){
   const kayit=db.butce?.kabul?.[yil] || {};
   const aylar=Array.from({length:12},(_,i)=>yil+'-'+String(i+1).padStart(2,'0'));
@@ -5705,7 +5822,7 @@ function renderOzetKpis(rows, period, yil, butce){
     <div class="k-val">${i[1]}${i[2] ? ` <span>${i[2]}</span>` : ''}</div>
     <div class="k-note">${i[3]}</div>
   </div>`).join('');
-  if(period.mode==='yil') kabulFormu(wrap,yil);
+  if(annual){ farkDetayi(wrap,yil,period,ayMetraj); kabulFormu(wrap,yil); }
 }
 
 function renderOzetMakine(rows){
