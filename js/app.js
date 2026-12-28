@@ -3665,7 +3665,7 @@ function getCeyrekMetraj(q, yil){
     if(!r.tarih) return;
     const [ry,rm]=r.tarih.split('-');
     if(ry===String(yil) && ayList.includes(rm)){
-      toplam+=(parseFloat(r.s1)||0)+(parseFloat(r.s2)||0)+(parseFloat(r.s3)||0);
+      toplam+=ozetGunlukMetraj(r);
     }
   });
   return toplam;
@@ -3796,10 +3796,43 @@ function setOzetRange(){
   setOzetFilter('aralik');
 }
 
+// İptal edilen kuyuların geçmiş vardiya kayıtları saklanır.
+function iptalGmpz(no){
+  return /^GMPZ_(009T?|010)$/i.test(String(no || '').trim());
+}
+
+function ozetKuyuPaylari(r){
+  const nos = kuyuNolariFromSondaj(r.sondaj);
+  const vardiya = gunlukMetraj(r);
+  const paylar = nos.length ? nos.map(no=>({no, metre:vardiya/nos.length}))
+    : [{no:'Atanmamış', metre:vardiya}];
+  for(const k of r.kuyular || []){
+    paylar.push({no:k.no || 'Atanmamış', metre:parseFloat(k.ilerleme)||0});
+  }
+  return paylar;
+}
+
 function ozetGunlukMetraj(r){
-  let toplam = (parseFloat(r.s1)||0)+(parseFloat(r.s2)||0)+(parseFloat(r.s3)||0);
-  (r.kuyular||[]).forEach(k => { toplam += parseFloat(k.ilerleme)||0; });
-  return toplam;
+  return ozetKuyuPaylari(r).reduce((sum,e)=>iptalGmpz(e.no)?sum:sum+e.metre,0);
+}
+
+function renderMetrajKontrol(period){
+  const box=document.getElementById('metraj-kontrol');
+  if(!box) return;
+  const groups=new Map();
+  let excluded=0;
+  for(const r of db.gunluk || []){
+    if(!ozetInPeriod(r.tarih,period) || !MAKINELER.some(m=>makineEslesir(r.makine,m))) continue;
+    for(const {no,metre} of ozetKuyuPaylari(r)){
+      if(!metre) continue;
+      if(iptalGmpz(no)) excluded+=metre;
+      const key=[r.tarih.slice(0,7),r.makine,no,iptalGmpz(no)?'Hariç':'Dahil'].join(' · ');
+      groups.set(key,(groups.get(key)||0)+metre);
+    }
+  }
+  box.querySelector('summary').textContent='Kuyu bazında metraj · İptal nedeniyle hariç tutulan GMPZ: '+ozetFmt(excluded,2)+' m';
+  box.querySelector('div').textContent=Array.from(groups).sort(([a],[b])=>a.localeCompare(b,'tr'))
+    .map(([key,value])=>key+' · '+ozetFmt(value,2)+' m').join('\n');
 }
 
 let OPEX_WAIT_USD_PER_HOUR = 38;
@@ -3896,7 +3929,7 @@ function opexGunlukKuyuEntries(r){
   if(Array.isArray(r.kuyular) && r.kuyular.length){
     r.kuyular.forEach(k => {
       const metre = parseFloat(k.ilerleme) || 0;
-      if(metre > 0) entries.push({no:k.no, metre});
+      if(metre > 0 && !iptalGmpz(k.no)) entries.push({no:k.no, metre});
     });
     return entries;
   }
@@ -3905,7 +3938,7 @@ function opexGunlukKuyuEntries(r){
   const nos = kuyuNolariFromSondaj(r.sondaj).filter(Boolean);
   if(!nos.length) return entries;
   const share = metre / nos.length;
-  nos.forEach(no => entries.push({no, metre:share}));
+  nos.filter(no=>!iptalGmpz(no)).forEach(no => entries.push({no, metre:share}));
   return entries;
 }
 
@@ -5754,6 +5787,7 @@ function renderOzetPage(){
   const lbl = document.getElementById('ozet-donem-label');
   if(lbl) lbl.textContent = `${period.label} · ${yil} yıllık karşılaştırma`;
 
+  renderMetrajKontrol(period);
   renderOzetKpis(rows, period, yil, butce);
   renderOzetMakine(rows);
   renderOzetMetrajChart(rows);
