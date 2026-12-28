@@ -3652,7 +3652,7 @@ function loadButce(){
 function saveButce(){
   const b = {};
   ['q1','q2','q3','q4'].forEach(q=>{ b[q] = parseFloat(document.getElementById('butce-'+q)?.value)||0; });
-  db.butce = b;
+  db.butce = {...db.butce,...b};
   save();
   const msg = document.getElementById('butce-save-msg');
   if(msg){ msg.textContent = 'Kaydediliyor...'; setTimeout(()=>msg.textContent='', 2500); }
@@ -5625,6 +5625,59 @@ function ozetMakineRows(period){
   });
 }
 
+function yillikKabulKartlari(yil, gercek){
+  const kayit=db.butce?.kabul?.[yil] || {};
+  const aylar=Array.from({length:12},(_,i)=>yil+'-'+String(i+1).padStart(2,'0'));
+  const dolu=aylar.filter(a=>Number.isFinite(kayit[a]?.m));
+  const kesin=dolu.filter(a=>!kayit[a].gecici);
+  const toplam=liste=>liste.reduce((s,a)=>s+Math.round(kayit[a].m*100),0)/100;
+  const tam=dolu.length===12;
+  const gecici=kesin.length<dolu.length;
+  const fark=(Math.round(gercek*100)-Math.round(toplam(dolu)*100))/100;
+  return [
+    ['Gerçekleşen delgi',ozetFmt(gercek,2),'m','Günlük delgi · İptal kuyuları hariç','var(--gold)'],
+    [gecici?'Hakediş (geçici dahil)':'Hakedişe kabul edilen',dolu.length?ozetFmt(toplam(dolu),2):'—',dolu.length?'m':'',
+      gecici?'Kabul edilen '+ozetFmt(toplam(kesin),2)+' m + '+dolu.filter(a=>kayit[a].gecici).map(a=>ozetAyLabel(a).split(' ')[0]).join(', ')+' geçici '+ozetFmt(toplam(dolu)-toplam(kesin),2)+' m':dolu.length+' / 12 ay kayıtlı','var(--green)'],
+    [gecici?'Fark (geçici)':'Fark',tam?(fark>0?'+':'')+ozetFmt(fark,2):'—',tam?'m':'',
+      tam?'Gerçekleşen − hakediş':'Eksik aylar tamamlanınca hesaplanır','var(--warn)']
+  ];
+}
+
+function kabulFormu(wrap,yil){
+  const kayit=db.butce?.kabul?.[yil] || {};
+  const aylar=Array.from({length:12},(_,i)=>yil+'-'+String(i+1).padStart(2,'0'));
+  const form=document.createElement('details');
+  form.style.cssText='grid-column:1/-1;padding:12px;border:1px solid var(--border2);border-radius:10px;font-size:13px';
+  form.innerHTML=`<summary style="cursor:pointer">Aylık hakediş metrajları · ${yil} · Geçici aylar dahil</summary>
+    <p>İade ve düzeltmeler sonrası net metreyi girin. Belgesi beklenen ayı geçici işaretleyin. Boş aylar sıfır sayılmaz.</p>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:12px">
+    ${aylar.map(a=>`<div><label>${ozetAyLabel(a)} (m)<input style="width:100%;padding:7px" inputmode="decimal" aria-label="${a} metraj" value="${Number.isFinite(kayit[a]?.m)?kayit[a].m.toFixed(2).replace('.',','):''}"></label>
+    <label><input type="checkbox" aria-label="${a} geçici" ${kayit[a]?.gecici?'checked':''}> Geçici</label></div>`).join('')}</div>
+    <button type="button" style="margin-top:12px" class="btn btn-p">Hakediş metrajlarını kaydet</button> <span role="status"></span>`;
+  wrap.append(form);
+  const button=form.querySelector('button'),msg=form.querySelector('span');
+  button.onclick=async()=>{
+    const yeni={};
+    for(const a of aylar){
+      const input=form.querySelector('[aria-label="'+a+' metraj"]');
+      const v=input.value.trim();
+      if(!v && !kayit[a]) continue;
+      if(!/^-?\d{1,8}([.,]\d{1,2})?$/.test(v)){msg.textContent=ozetAyLabel(a)+' için geçerli metre girin.';input.focus();return;}
+      yeni[a]={m:Number(v.replace(',','.')),gecici:form.querySelector('[aria-label="'+a+' geçici"]').checked};
+    }
+    if(!Object.keys(yeni).length)return;
+    button.disabled=true;
+    try{
+      await set(ref(fbDb,'data/butce/kabul/'+yil),yeni);
+      db.butce ||= {};
+      db.butce.kabul ||= {};
+      db.butce.kabul[yil]=yeni;
+      saveLocalBackup();
+      renderOzetPage();
+    }catch(e){msg.textContent='Kaydedilemedi. Bağlantı ve yazma iznini kontrol edin.';button.disabled=false;}
+  };
+}
+
 function renderOzetKpis(rows, period, yil, butce){
   const wrap = document.getElementById('ozet-kpi-band');
   if(!wrap) return;
@@ -5644,11 +5697,15 @@ function renderOzetKpis(rows, period, yil, butce){
     ['Duraklama Etkisi', ozetFmt(ayDurak,0), 'dk', `${ozetFmt(ayDurak/60,1)} saat operasyon kaybı`, 'var(--warn)'],
     ['Ortalama Verim', ozetFmt(verim,1), 'm/gün', `${calismaGunu || 0} çalışma günü · ${tamamKuyu} kuyu tamamlandı`, 'var(--green)']
   ];
+  const annual=period.mode==='yil';
+  wrap.style.gridTemplateColumns=annual?'repeat(auto-fit,minmax(min(100%,max(210px,30%)),1fr))':'';
+  if(annual) items.splice(0,1,...yillikKabulKartlari(yil,ayMetraj));
   wrap.innerHTML = items.map(i => `<div class="ozet-kpi" style="--kpi-color:${i[4]}">
     <div class="k-lbl">${i[0]}</div>
     <div class="k-val">${i[1]}${i[2] ? ` <span>${i[2]}</span>` : ''}</div>
     <div class="k-note">${i[3]}</div>
   </div>`).join('');
+  if(period.mode==='yil') kabulFormu(wrap,yil);
 }
 
 function renderOzetMakine(rows){
