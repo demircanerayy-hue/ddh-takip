@@ -894,13 +894,14 @@ function hesapBitisKotu(z, egim, derinlik){
 // db.gunluk'u tek geçişte tarayıp kuyuNo -> toplam metraj haritası çıkarır.
 // Çok satırlı listelerde (renderKuyular gibi) her satır için ayrı ayrı
 // tüm gunluk'u taramak yerine bu harita bir kez kurulup O(1) sorgulanır.
-function buildMetrajMap(){
+function buildMetrajMap(sonTarih){
   const map = new Map();
   const ekle = (no, miktar) => {
     if(!no || !miktar) return;
     map.set(no, (map.get(no)||0) + miktar);
   };
   db.gunluk.forEach(r => {
+    if(sonTarih && r.tarih > sonTarih) return;
     if(r.sondaj){
       const toplamSatir = (parseFloat(r.s1)||0)+(parseFloat(r.s2)||0)+(parseFloat(r.s3)||0);
       sondajParcalari(r.sondaj).map(normalizeKuyuNo).forEach(no => ekle(no, toplamSatir));
@@ -6601,6 +6602,52 @@ function excelMakineSayfasi(ExcelJS, workbook, makine, kayitlar, firmaAdi, ayAdi
   return sheet;
 }
 
+function excelYeraltiSayfasi(workbook){
+  const ws = workbook.addWorksheet('YERALTI');
+  ws.views = [{state:'frozen', xSplit:2, ySplit:5}];
+  ws.columns = [19,17,16,16,12,12,16,16,12,16,16,13,32,16,16,15].map(width=>({width}));
+  ws.mergeCells('A1:P1');
+  ws.mergeCells('A2:P2');
+  ws.mergeCells('A3:P3');
+  ws.getCell('A1').value = workbook.company;
+  ws.getCell('A2').value = 'YERALTI SONDAJ BİLGİLERİ';
+  ws.getCell('A3').value = 'Sarı satırlar devam eden sondajları gösterir.';
+  excelTabloBasligi(ws,1,1,16,EXCEL_KIMLIK.koyu);
+  excelTabloBasligi(ws,2,1,16,EXCEL_KIMLIK.koyu);
+  ws.getCell('A3').fill = {type:'pattern',pattern:'solid',fgColor:{argb:'FFFFFF00'}};
+  ws.getRow(4).values = ['MAKİNE','Kuyu No','Başlangıç Tarihi','Bitiş Tarihi','Azimut (°)','Eğim (°)',
+    'Kuyu Derinliği (m)','Kuyu Bitiş Kotu (m)','Kuyu Çapı','Koordinatlar',null,null,
+    'Yer - Mevkii','Yeraltı Su Seviyesi (m)','Yeraltı Su Basıncı (Bar)','SAHA'];
+  for(let col=1;col<=16;col++){
+    if(col<10 || col>12) ws.mergeCells(4,col,5,col);
+  }
+  ws.mergeCells('J4:L4');
+  ws.getRow(5).getCell(10).value = 'X';
+  ws.getCell('K5').value = 'Y';
+  ws.getCell('L5').value = 'Z (m)';
+  for(const n of [4,5]) excelTabloBasligi(ws,n,1,16,EXCEL_KIMLIK.koyu);
+
+  const today = bugunStr();
+  const metraj = buildMetrajMap(today);
+  const holes = db.kuyular.filter(k=>!k.bas || k.bas<=today)
+    .sort((a,b)=>(a.bas||'').localeCompare(b.bas||''));
+  for(const k of holes){
+    const active = isAktifKuyu(k) || k.bit>today;
+    const depth = kuyuDerinlikMetraj(k,metraj);
+    const kot = hesapBitisKotu(k.z,k.eg,depth);
+    // Örnek dosyada X doğu, Y kuzey koordinatını gösteriyor.
+    const row = ws.addRow([k.makine,k.no,excelTarihDegeri(k.bas),active ? null : excelTarihDegeri(k.bit),
+      k.az,k.eg,depth || null,kot ? Number(kot) : null,k.cap,k.y,k.x,k.z,k.mevkii,k.su,k.bar,k.saha]);
+    for(let col=1;col<=16;col++){
+      const cell = row.getCell(col);
+      cell.border = excelHucreSiniri();
+      if(active) cell.fill = {type:'pattern',pattern:'solid',fgColor:{argb:'FFFFFF00'}};
+      if(col===3 || col===4) cell.numFmt = 'dd.mm.yyyy';
+      if([7,8,10,11,12].includes(col)) cell.numFmt = '0.00';
+    }
+  }
+}
+
 async function exportAy(){
   const exportMonth = aktifAy;
   const ayLbl = document.getElementById('sel-ay');
@@ -6612,6 +6659,7 @@ async function exportAy(){
     const workbook = new ExcelJS.Workbook();
     workbook.creator = getAppSettings().firma.firmaAdi;
     workbook.company = getAppSettings().firma.firmaAdi;
+    excelYeraltiSayfasi(workbook);
     workbook.subject = `${ayAdi} sondaj ve duraklama raporu`;
     workbook.title = `${getAppSettings().firma.firmaAdi} · ${ayAdi} DDH Takip`;
     const machineNames = [];
