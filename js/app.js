@@ -6738,15 +6738,30 @@ async function exportAy(){
       .forEach(name=>{
         if(!machineNames.some(existing=>makineEslesir(existing,name))) machineNames.push(name);
       });
+    const gunler=new Map();
+    function gunKaydi(tarih){
+      if(!gunler.has(tarih)) gunler.set(tarih,{detaylar:[],dk:0});
+      return gunler.get(tarih);
+    }
     machineNames.forEach(makine=>{
       const {sheet,aylikVardiya,detaylar}=excelMakineSayfasi(ExcelJS,workbook,makine,ayRecs,workbook.company,ayAdi);
+      for(const detay of detaylar) gunKaydi(detay.tarih).detaylar.push(detay);
       const metre=aylikVardiya.reduce((a,b)=>a+b,0);
       const dk=ayDurak.reduce((sum,d)=>sum+(makineEslesir(d.makine,makine)?excelSayi(d.dk)||0:0),0);
       satirlar.push({makine,aylikVardiya,metre,dk,bolge:bolgeHesapla(detaylar)});
       excelAntet(sheet,logo,makine+'   /   Vardiya performansı',ayAdi,
         'Aylık ilerleme   '+metre.toFixed(2).replace('.',',')+' m'+(durakVar?'      •      Duraklama   '+dk.toFixed(2).replace('.',',')+' dk':''),'J',5);
     });
-    const belirsiz=satirlar.some(r=>r.bolge[2]!==0);
+    for(const d of ayDurak){
+      if(d.makine) gunKaydi(d.tarih).dk+=excelSayi(d.dk)||0;
+    }
+    const gunluk=Array.from(gunler.keys()).sort().map(tarih=>{
+      const {detaylar,dk}=gunler.get(tarih);
+      const vardiya=[0,0,0];
+      for(const r of detaylar) r.shifts.forEach((v,i)=>vardiya[i]+=v??0);
+      return {tarih,vardiya,bolge:bolgeHesapla(detaylar),dk};
+    });
+    const belirsiz=satirlar.some(r=>r.bolge[2]!==0)||gunluk.some(r=>r.bolge[2]!==0);
     const baslik=['MAKİNE','00–08 (m)','08–16 (m)','16–24 (m)','TOPLAM (m)','BOLKAR-1 (m)','BOLKAR-2 (m)'];
     if(belirsiz) baslik.push('BELİRSİZ (m)');
     if(durakVar) baslik.push('DURAKLAMA (dk)');
@@ -6761,18 +6776,40 @@ async function exportAy(){
     }
     ozet.addRow(['GENEL TOPLAM',...toplamlar]);
     excelTabloBasligi(ozet,4,1,baslik.length,EXCEL_KIMLIK.koyu);
-    for(let i=5;i<=ozet.rowCount;i++){
-      const row=ozet.getRow(i),total=i===ozet.rowCount;
-      row.height=30;
+    function ozetSatiri(row,total,gun=false){
+      row.height=gun?18:30;
       row.eachCell((cell,col)=>{
         cell.font={name:'Arial',size:11,bold:total||col===5,color:{argb:EXCEL_KIMLIK.koyu}};
         cell.alignment={horizontal:col===1?'left':'right',vertical:'middle',indent:1};
         cell.border=excelHucreSiniri();
         if(col>1) cell.numFmt='#,##0.00';
+        else if(gun && !total) cell.numFmt='dd.mm.yyyy';
         if(total) cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:EXCEL_KIMLIK.acikAltin}};
       });
     }
-    excelAntet(ozet,logo,'Yönetici Özeti',ayAdi,'Aylık ilerlemenin vardiya ve saha dağılımı   •   BOLKAR-1 (IR.541)   /   BOLKAR-2 (IR.64789)',ozet.getColumn(baslik.length).letter,4);
+    for(let i=5;i<=ozet.rowCount;i++) ozetSatiri(ozet.getRow(i),i===ozet.rowCount);
+    if(gunluk.length){
+      const title=ozet.rowCount+2;
+      ozet.mergeCells(title,1,title,baslik.length);
+      ozet.getCell(title,1).value='GÜNLÜK İLERLEME';
+      excelTabloBasligi(ozet,title,1,baslik.length,EXCEL_KIMLIK.koyu);
+      const headers=['TARİH',...baslik.slice(1)];
+      headers[4]='GÜNLÜK TOPLAM (m)';
+      const header=ozet.addRow(headers);
+      excelTabloBasligi(ozet,header.number,1,baslik.length,EXCEL_KIMLIK.koyu);
+      header.height=32;
+      const toplam=Array(baslik.length-1).fill(0);
+      for(const g of gunluk){
+        const values=[...g.vardiya,g.vardiya.reduce((a,b)=>a+b,0),...g.bolge.slice(0,belirsiz?3:2)];
+        if(durakVar) values.push(g.dk);
+        values.forEach((v,i)=>toplam[i]+=v);
+        ozetSatiri(ozet.addRow([excelTarihDegeri(g.tarih),...values]),false,true);
+      }
+      ozetSatiri(ozet.addRow(['AYLIK TOPLAM',...toplam]),true,true);
+    }
+    excelAntet(ozet,logo,'Yönetici Özeti',ayAdi,'İlerlemenin vardiya ve saha dağılımı   •   BOLKAR-1 (IR.541)   /   BOLKAR-2 (IR.64789)',ozet.getColumn(baslik.length).letter,4);
+    ozet.pageSetup.printTitlesRow='1:3';
+    ozet.pageSetup.fitToHeight=1;
 
     if(durakVar){
     const durakWs = workbook.addWorksheet('YERALTI DURAKLAMALAR');
