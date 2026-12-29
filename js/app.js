@@ -6501,7 +6501,7 @@ function excelTabloBasligi(ws, rowNumber, startColumn, endColumn, fillColor){
 function excelAntet(ws,logo,baslik,donem,not,sonKolon,baslikSatiri){
   const {koyu,altin,metin,arkaPlan} = EXCEL_KIMLIK;
   const son = ws.columnCount;
-  const bol = son===16 ? 12 : son===10 ? 7 : 4;
+  const bol = son===16 ? 12 : son===10 ? 7 : son-2;
   ws.mergeCells('A1:A2');
   ws.addImage(logo,{tl:{col:0.12,row:0.12},ext:{width:60,height:60},editAs:'oneCell'});
   function alan(row,ilk,last,value,size,color,bg,right=false){
@@ -6639,7 +6639,7 @@ function excelMakineSayfasi(ExcelJS, workbook, makine, kayitlar, firmaAdi, ayAdi
     perfRow.getCell(3).numFmt='#,##0.00';
     perfRow.getCell(5).numFmt='#,##0.00';
   }
-  return {sheet,aylikVardiya};
+  return {sheet,aylikVardiya,detaylar};
 }
 
 function excelYeraltiSayfasi(workbook){
@@ -6685,6 +6685,28 @@ function excelYeraltiSayfasi(workbook){
   }
 }
 
+function excelBolgeHesabi(kuyular){
+  const sahalar=new Map();
+  const anahtar=no=>normalizeKuyuNo(no).replace(/[\s-]/g,'');
+  for(const k of kuyular){
+    const saha=String(k.saha||'').toUpperCase().replace(/[\s.-]/g,'');
+    const bolge=['IR541','B1','BOLKAR1'].includes(saha) ? 0 :
+      ['IR64789','B2','BOLKAR2'].includes(saha) ? 1 : 2;
+    const no=anahtar(k.no);
+    if(no) sahalar.set(no,sahalar.has(no) && sahalar.get(no)!==bolge ? 2 : bolge);
+  }
+  return detaylar=>{
+    const sonuc=[0,0,0];
+    for(const r of detaylar){
+      // Birleşik kayıtta farklı sahaların payı bilinmiyorsa metrajı iki kez sayma.
+      const alanlar=sondajParcalari(r.sondaj).map(no=>sahalar.get(anahtar(no)) ?? 2);
+      const bolge=alanlar.length && alanlar.every(b=>b===alanlar[0]) ? alanlar[0] : 2;
+      sonuc[bolge]+=r.shifts.reduce((sum,v)=>sum+(v??0),0);
+    }
+    return sonuc;
+  };
+}
+
 async function exportAy(){
   const exportMonth = aktifAy;
   const ayLbl = document.getElementById('sel-ay');
@@ -6704,11 +6726,11 @@ async function exportAy(){
     const kuyular = workbook.worksheets[0];
     excelAntet(kuyular,logo,'Yeraltı sondaj bilgileri','Tüm dönemler',
       (kuyular.rowCount-5)+' kuyu   •   Sarı satırlar devam eden sondajları gösterir.','P',5);
-    const ozet = workbook.addWorksheet('YÖNETİM ÖZETİ');
-    ozet.columns=[25,20,20,20,22,24].map(width=>({width}));
-    ozet.addRows([[],[],[],['MAKİNE','00–08 (m)','08–16 (m)','16–24 (m)','TOPLAM (m)','DURAKLAMA (dk)']]);
-    const toplamlar=[0,0,0,0,0];
-    workbook.subject = `${ayAdi} sondaj ve duraklama raporu`;
+    const ozet = workbook.addWorksheet('YÖNETİCİ ÖZETİ');
+    const bolgeHesapla=excelBolgeHesabi(db.kuyular);
+    const satirlar=[];
+    const durakVar=ayDurak.length>0;
+    workbook.subject = ayAdi+(durakVar?' sondaj ve duraklama raporu':' sondaj raporu');
     workbook.title = `${workbook.company} · ${ayAdi} DDH Takip`;
     const machineNames = [];
     [...MAKINELER, ...getAppSettings().makineler.map(m=>m.ad), ...ayRecs.map(r=>r.makine), ...ayDurak.map(d=>d.makine)]
@@ -6717,17 +6739,28 @@ async function exportAy(){
         if(!machineNames.some(existing=>makineEslesir(existing,name))) machineNames.push(name);
       });
     machineNames.forEach(makine=>{
-      const {sheet,aylikVardiya}=excelMakineSayfasi(ExcelJS,workbook,makine,ayRecs,workbook.company,ayAdi);
+      const {sheet,aylikVardiya,detaylar}=excelMakineSayfasi(ExcelJS,workbook,makine,ayRecs,workbook.company,ayAdi);
       const metre=aylikVardiya.reduce((a,b)=>a+b,0);
       const dk=ayDurak.reduce((sum,d)=>sum+(makineEslesir(d.makine,makine)?excelSayi(d.dk)||0:0),0);
-      const values=[...aylikVardiya,metre,dk];
-      values.forEach((v,i)=>toplamlar[i]+=v);
-      ozet.addRow([makine,...values]);
+      satirlar.push({makine,aylikVardiya,metre,dk,bolge:bolgeHesapla(detaylar)});
       excelAntet(sheet,logo,makine+'   /   Vardiya performansı',ayAdi,
-        'Aylık ilerleme   '+metre.toFixed(2).replace('.',',')+' m      •      Duraklama   '+dk.toFixed(2).replace('.',',')+' dk','J',5);
+        'Aylık ilerleme   '+metre.toFixed(2).replace('.',',')+' m'+(durakVar?'      •      Duraklama   '+dk.toFixed(2).replace('.',',')+' dk':''),'J',5);
     });
+    const belirsiz=satirlar.some(r=>r.bolge[2]!==0);
+    const baslik=['MAKİNE','00–08 (m)','08–16 (m)','16–24 (m)','TOPLAM (m)','BOLKAR-1 (m)','BOLKAR-2 (m)'];
+    if(belirsiz) baslik.push('BELİRSİZ (m)');
+    if(durakVar) baslik.push('DURAKLAMA (dk)');
+    ozet.columns=baslik.map((_,i)=>({width:i===0?24:i<=3?15:20}));
+    ozet.addRows([[],[],[],baslik]);
+    const toplamlar=Array(baslik.length-1).fill(0);
+    for(const r of satirlar){
+      const values=[...r.aylikVardiya,r.metre,...r.bolge.slice(0,belirsiz?3:2)];
+      if(durakVar) values.push(r.dk);
+      values.forEach((v,i)=>toplamlar[i]+=v);
+      ozet.addRow([r.makine,...values]);
+    }
     ozet.addRow(['GENEL TOPLAM',...toplamlar]);
-    excelTabloBasligi(ozet,4,1,6,EXCEL_KIMLIK.koyu);
+    excelTabloBasligi(ozet,4,1,baslik.length,EXCEL_KIMLIK.koyu);
     for(let i=5;i<=ozet.rowCount;i++){
       const row=ozet.getRow(i),total=i===ozet.rowCount;
       row.height=30;
@@ -6739,8 +6772,9 @@ async function exportAy(){
         if(total) cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:EXCEL_KIMLIK.acikAltin}};
       });
     }
-    excelAntet(ozet,logo,'Aylık sondaj performansı',ayAdi,'Makine bazında vardiya ilerlemeleri ve toplam duraklama süreleri','F',4);
+    excelAntet(ozet,logo,'Yönetici Özeti',ayAdi,'Aylık ilerlemenin vardiya ve saha dağılımı   •   BOLKAR-1 (IR.541)   /   BOLKAR-2 (IR.64789)',ozet.getColumn(baslik.length).letter,4);
 
+    if(durakVar){
     const durakWs = workbook.addWorksheet('YERALTI DURAKLAMALAR');
     durakWs.addRows([[],[],[]]);
     durakWs.addRow(['MAKİNE', 'TARİH', 'SONDAJ NO', 'DURAKLAMA NEDENİ', '24-08', '08-16', '16-24', 'TOPLAM DURAKLAMA (DAKİKA)', 'SAAT ARALIKLARI', 'AÇIKLAMA']);
@@ -6782,12 +6816,13 @@ async function exportAy(){
       recordRow.getCell(8).font={name:'Arial',size:10,bold:true,color:{argb:EXCEL_KIMLIK.koyu}};
     }
 
+    }
     const file = await workbook.xlsx.writeBuffer();
     const blob = new Blob([file], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `DDH_Takip_${exportMonth}.xlsx`;
+    link.download = `${exportMonth.replace('-', '_')}_${bugunStr().slice(-2)}_DDH_TAKIP.xlsx`;
     link.click();
     setTimeout(()=>URL.revokeObjectURL(url), 1000);
     return true;
