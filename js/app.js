@@ -6498,9 +6498,39 @@ function excelTabloBasligi(ws, rowNumber, startColumn, endColumn, fillColor){
   }
 }
 
+function excelAntet(ws,logo,baslik,donem,not,sonKolon,baslikSatiri){
+  const {koyu,altin,metin,arkaPlan} = EXCEL_KIMLIK;
+  const son = ws.columnCount;
+  const bol = son===16 ? 12 : son===10 ? 7 : 4;
+  ws.mergeCells('A1:A2');
+  ws.addImage(logo,{tl:{col:0.12,row:0.12},ext:{width:60,height:60},editAs:'oneCell'});
+  function alan(row,ilk,last,value,size,color,bg,right=false){
+    ws.mergeCells(row,ilk,row,last);
+    const c=ws.getCell(row,ilk);
+    c.value=value;
+    c.font={name:'Arial',size,bold:row!==3,color:{argb:color}};
+    c.alignment={vertical:'middle',horizontal:right?'right':'left',indent:1,shrinkToFit:true};
+    c.fill={type:'pattern',pattern:'solid',fgColor:{argb:bg}};
+  }
+  alan(1,2,bol,ws.workbook.company,15,koyu,'FFFFFFFF');
+  alan(2,2,bol,baslik,12,metin,'FFFFFFFF');
+  alan(1,bol+1,son,donem,13,altin,koyu,true);
+  alan(2,bol+1,son,'Rapor tarihi  ·  '+bugunStr().split('-').reverse().join('.'),10,'FFFFFFFF',koyu,true);
+  alan(3,1,son,not,10,metin,arkaPlan);
+  ws.getCell('A3').border={top:{style:'medium',color:{argb:altin}}};
+  [28,25,23].forEach((h,i)=>ws.getRow(i+1).height=h);
+  ws.views=[{state:'frozen',ySplit:baslikSatiri,showGridLines:false,zoomScale:85}];
+  ws.pageSetup={...ws.pageSetup,orientation:'landscape',paperSize:son>=10?8:9,
+    fitToPage:true,fitToWidth:1,fitToHeight:0,horizontalCentered:true,
+    printTitlesRow:'1:'+baslikSatiri,printArea:'A1:'+sonKolon+ws.rowCount,
+    margins:{left:0.28,right:0.28,top:0.4,bottom:0.55,header:0.15,footer:0.23}};
+  ws.headerFooter.oddFooter='&LGümüştaş  ·  DDH Takip&C&A&RSayfa &P / &N';
+}
+
 function excelMakineSayfasi(ExcelJS, workbook, makine, kayitlar, firmaAdi, ayAdi){
   const rows = [
-    [makine, 'LOKASYON', 'SONDAJ ADI', 'TARİH', 'FROM-TO', '', '', 'GÜNLÜK İLERLEME', 'DEPTH', 'DURUMU'],
+    [],[],[],
+    ['MAKİNE', 'LOKASYON', 'SONDAJ ADI', 'TARİH', 'VARDİYA İLERLEMESİ (m)', '', '', 'İLERLEME (m)', 'DERİNLİK (m)', 'DURUM'],
     ['', '', '', '', '24-08', '08-16', '16-24', '', '', '']
   ];
   const detaylar = kayitlar
@@ -6516,7 +6546,7 @@ function excelMakineSayfasi(ExcelJS, workbook, makine, kayitlar, firmaAdi, ayAdi
     });
     const toplam = r.shifts.reduce((sum,v)=>sum+(v == null ? 0 : v),0);
     rows.push([
-      '',
+      makine,
       r.lokasyon,
       r.sondaj,
       excelTarihDegeri(r.tarih),
@@ -6553,37 +6583,27 @@ function excelMakineSayfasi(ExcelJS, workbook, makine, kayitlar, firmaAdi, ayAdi
     {width:11.4}, {width:11.4}, {width:18.4}, {width:15.6}, {width:70.6}
   ];
   sheet.addRows(rows);
-  sheet.views = [{state:'frozen', ySplit:2, showGridLines:false}];
   sheet.properties.defaultRowHeight = 20;
-  sheet.mergeCells(1,1,Math.max(2,detaylar.length+2),1);
-  sheet.mergeCells('B1:B2');
-  sheet.mergeCells('C1:C2');
-  sheet.mergeCells('D1:D2');
-  sheet.mergeCells('E1:G1');
-  sheet.mergeCells('H1:H2');
-  sheet.mergeCells('I1:I2');
-  sheet.mergeCells('J1:J2');
+  for(const col of 'ABCDHIJ') sheet.mergeCells(col+'4:'+col+'5');
+  sheet.mergeCells('E4:G4');
   sheet.mergeCells(`D${toplamRow}:G${toplamRow}`);
   sheet.mergeCells(`A${performansBaslikRow}:E${performansBaslikRow}`);
   sheet.mergeCells(`A${performansKolonBaslikRow}:B${performansKolonBaslikRow}`);
   sheet.mergeCells(`C${performansKolonBaslikRow}:D${performansKolonBaslikRow}`);
 
   const font = {name:'Arial',size:10,color:{argb:EXCEL_KIMLIK.metin}};
-  const machine = sheet.getCell('A1');
-  excelReferansHucre(machine,{...font,size:detaylar.length<8 ? 11 : 16,bold:true,color:{argb:EXCEL_KIMLIK.altin}},{argb:EXCEL_KIMLIK.koyu});
-  if(detaylar.length>=8) machine.alignment = {...machine.alignment,textRotation:'vertical'};
-  sheet.getRow(1).height = 15;
-  sheet.getRow(2).height = 50;
-  for(let n=1;n<=2;n++){
-    for(let col=2;col<=10;col++){
+  sheet.getRow(4).height = 22;
+  sheet.getRow(5).height = 20;
+  for(let n=4;n<=5;n++){
+    for(let col=1;col<=10;col++){
       excelReferansHucre(sheet.getCell(n,col),{...font,bold:true,color:{argb:EXCEL_KIMLIK.yazi}},{argb:EXCEL_KIMLIK.koyu});
     }
   }
-  for(let row=3; row<=detaylar.length+2; row++){
+  for(let row=6; row<=detaylar.length+5; row++){
     const recordRow = sheet.getRow(row);
     recordRow.height = 15*Math.max(1,...[2,3,10].map(col=>
       recordRow.getCell(col).text.split('\n').reduce((n,line)=>n+Math.max(1,Math.ceil(line.length/(sheet.getColumn(col).width*0.85))),0)));
-    for(let col=2; col<=10; col++){
+    for(let col=1; col<=10; col++){
       excelReferansHucre(recordRow.getCell(col),font);
     }
     recordRow.getCell(4).numFmt = 'dd.mm.yyyy';
@@ -6605,7 +6625,7 @@ function excelMakineSayfasi(ExcelJS, workbook, makine, kayitlar, firmaAdi, ayAdi
   const perfTitleCell=perfTitle.getCell(1);
   perfTitleCell.fill={type:'pattern',pattern:'solid',fgColor:{argb:EXCEL_KIMLIK.koyu}};
   perfTitleCell.font={name:'Arial',size:12,bold:true,color:{argb:EXCEL_KIMLIK.altin}};
-  perfTitleCell.alignment={vertical:'middle',horizontal:'left'};
+  perfTitleCell.alignment={vertical:'middle',horizontal:'left',indent:1,shrinkToFit:true};
   excelTabloBasligi(sheet,performansKolonBaslikRow,1,5,EXCEL_KIMLIK.koyu);
   for(let row=performansIlkVeriRow; row<performansIlkVeriRow+3; row++){
     const perfRow=sheet.getRow(row);
@@ -6619,22 +6639,13 @@ function excelMakineSayfasi(ExcelJS, workbook, makine, kayitlar, firmaAdi, ayAdi
     perfRow.getCell(3).numFmt='#,##0.00';
     perfRow.getCell(5).numFmt='#,##0.00';
   }
-  return sheet;
+  return {sheet,aylikVardiya};
 }
 
 function excelYeraltiSayfasi(workbook){
   const ws = workbook.addWorksheet('YERALTI');
-  ws.views = [{state:'frozen', xSplit:2, ySplit:5}];
   ws.columns = [19,17,16,16,12,12,16,16,12,16,16,13,32,16,16,15].map(width=>({width}));
-  ws.mergeCells('A1:P1');
-  ws.mergeCells('A2:P2');
-  ws.mergeCells('A3:P3');
-  ws.getCell('A1').value = workbook.company;
-  ws.getCell('A2').value = 'YERALTI SONDAJ BİLGİLERİ';
-  ws.getCell('A3').value = 'Sarı satırlar devam eden sondajları gösterir.';
-  excelTabloBasligi(ws,1,1,16,EXCEL_KIMLIK.koyu);
-  excelTabloBasligi(ws,2,1,16,EXCEL_KIMLIK.koyu);
-  ws.getCell('A3').fill = {type:'pattern',pattern:'solid',fgColor:{argb:'FFFFFF00'}};
+  ws.addRows([[],[],[]]);
   ws.getRow(4).values = ['MAKİNE','Kuyu No','Başlangıç Tarihi','Bitiş Tarihi','Azimut (°)','Eğim (°)',
     'Kuyu Derinliği (m)','Kuyu Bitiş Kotu (m)','Kuyu Çapı','Koordinatlar',null,null,
     'Yer - Mevkii','Yeraltı Su Seviyesi (m)','Yeraltı Su Basıncı (Bar)','SAHA'];
@@ -6647,9 +6658,9 @@ function excelYeraltiSayfasi(workbook){
   ws.getCell('L5').value = 'Z (m)';
   for(const n of [4,5]){
     ws.getRow(n).height = n===4 ? 15 : 22;
-    for(let col=1;col<=16;col++) excelReferansHucre(ws.getCell(n,col),{name:'Arial',size:10,bold:true});
+    excelTabloBasligi(ws,n,1,16,EXCEL_KIMLIK.koyu);
   }
-  const colors = {1:{theme:8,tint:-0.25},13:{argb:'FF7030A0'},16:{argb:'FFFF0000'}};
+  const colors = {1:{argb:EXCEL_KIMLIK.koyu},13:{argb:EXCEL_KIMLIK.metin}};
 
   const today = bugunStr();
   const metraj = buildMetrajMap(today,excelSayi);
@@ -6683,23 +6694,55 @@ async function exportAy(){
   try{
     const ExcelJS = await excelJsKutuphane();
     const workbook = new ExcelJS.Workbook();
-    workbook.creator = getAppSettings().firma.firmaAdi;
-    workbook.company = getAppSettings().firma.firmaAdi;
+    const firma = getAppSettings().firma.firmaAdi;
+    workbook.company = /gümüştaş|gumustas/i.test(firma) ? firma : 'GÜMÜŞTAŞ MADENCİLİK';
+    workbook.creator = workbook.company;
+    const response = await fetch(new URL('./presentation-assets/gumustas-logo-mark.png',document.baseURI));
+    if(!response.ok) throw new Error('Gümüştaş logosu yüklenemedi.');
+    const logo = workbook.addImage({buffer:new Uint8Array(await response.arrayBuffer()),extension:'png'});
     excelYeraltiSayfasi(workbook);
+    const kuyular = workbook.worksheets[0];
+    excelAntet(kuyular,logo,'Yeraltı sondaj bilgileri','Tüm dönemler',
+      (kuyular.rowCount-5)+' kuyu   •   Sarı satırlar devam eden sondajları gösterir.','P',5);
+    const ozet = workbook.addWorksheet('YÖNETİM ÖZETİ');
+    ozet.columns=[25,20,20,20,22,24].map(width=>({width}));
+    ozet.addRows([[],[],[],['MAKİNE','00–08 (m)','08–16 (m)','16–24 (m)','TOPLAM (m)','DURAKLAMA (dk)']]);
+    const toplamlar=[0,0,0,0,0];
     workbook.subject = `${ayAdi} sondaj ve duraklama raporu`;
-    workbook.title = `${getAppSettings().firma.firmaAdi} · ${ayAdi} DDH Takip`;
+    workbook.title = `${workbook.company} · ${ayAdi} DDH Takip`;
     const machineNames = [];
-    [...MAKINELER, ...getAppSettings().makineler.map(m=>m.ad), ...ayRecs.map(r=>r.makine)]
+    [...MAKINELER, ...getAppSettings().makineler.map(m=>m.ad), ...ayRecs.map(r=>r.makine), ...ayDurak.map(d=>d.makine)]
       .filter(Boolean)
       .forEach(name=>{
         if(!machineNames.some(existing=>makineEslesir(existing,name))) machineNames.push(name);
       });
     machineNames.forEach(makine=>{
-      excelMakineSayfasi(ExcelJS,workbook,makine,ayRecs,getAppSettings().firma.firmaAdi,ayAdi);
+      const {sheet,aylikVardiya}=excelMakineSayfasi(ExcelJS,workbook,makine,ayRecs,workbook.company,ayAdi);
+      const metre=aylikVardiya.reduce((a,b)=>a+b,0);
+      const dk=ayDurak.reduce((sum,d)=>sum+(makineEslesir(d.makine,makine)?excelSayi(d.dk)||0:0),0);
+      const values=[...aylikVardiya,metre,dk];
+      values.forEach((v,i)=>toplamlar[i]+=v);
+      ozet.addRow([makine,...values]);
+      excelAntet(sheet,logo,makine+'   /   Vardiya performansı',ayAdi,
+        'Aylık ilerleme   '+metre.toFixed(2).replace('.',',')+' m      •      Duraklama   '+dk.toFixed(2).replace('.',',')+' dk','J',5);
     });
+    ozet.addRow(['GENEL TOPLAM',...toplamlar]);
+    excelTabloBasligi(ozet,4,1,6,EXCEL_KIMLIK.koyu);
+    for(let i=5;i<=ozet.rowCount;i++){
+      const row=ozet.getRow(i),total=i===ozet.rowCount;
+      row.height=30;
+      row.eachCell((cell,col)=>{
+        cell.font={name:'Arial',size:11,bold:total||col===5,color:{argb:EXCEL_KIMLIK.koyu}};
+        cell.alignment={horizontal:col===1?'left':'right',vertical:'middle',indent:1};
+        cell.border=excelHucreSiniri();
+        if(col>1) cell.numFmt='#,##0.00';
+        if(total) cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:EXCEL_KIMLIK.acikAltin}};
+      });
+    }
+    excelAntet(ozet,logo,'Aylık sondaj performansı',ayAdi,'Makine bazında vardiya ilerlemeleri ve toplam duraklama süreleri','F',4);
 
     const durakWs = workbook.addWorksheet('YERALTI DURAKLAMALAR');
-    durakWs.addRow([`${getAppSettings().firma.firmaAdi.toLocaleUpperCase('tr-TR')} · ${ayAdi} YERALTI DURAKLAMALARI`]);
+    durakWs.addRows([[],[],[]]);
     durakWs.addRow(['MAKİNE', 'TARİH', 'SONDAJ NO', 'DURAKLAMA NEDENİ', '24-08', '08-16', '16-24', 'TOPLAM DURAKLAMA (DAKİKA)', 'SAAT ARALIKLARI', 'AÇIKLAMA']);
     ayDurak.slice().sort((a,b)=>String(a.tarih).localeCompare(String(b.tarih))).forEach(d=>{
       const vardiyalar = [null, null, null];
@@ -6722,15 +6765,9 @@ async function exportAy(){
       {width:17}, {width:13}, {width:20}, {width:28}, {width:12},
       {width:12}, {width:12}, {width:26}, {width:22}, {width:60}
     ];
-    durakWs.views=[{state:'frozen',ySplit:2,showGridLines:false}];
-    durakWs.mergeCells('A1:J1');
-    durakWs.getRow(1).height=34;
-    const durakTitle=durakWs.getCell('A1');
-    durakTitle.fill={type:'pattern',pattern:'solid',fgColor:{argb:EXCEL_KIMLIK.koyu}};
-    durakTitle.font={name:'Arial',size:14,bold:true,color:{argb:EXCEL_KIMLIK.altin}};
-    durakTitle.alignment={vertical:'middle',horizontal:'left'};
-    excelTabloBasligi(durakWs,2,1,10,EXCEL_KIMLIK.koyu);
-    for(let row=3; row<=durakWs.rowCount; row++){
+    excelAntet(durakWs,logo,'Yeraltı duraklamaları',ayAdi,ayDurak.length+' kayıt   •   Vardiya süreleri dakika cinsindendir.','J',4);
+    excelTabloBasligi(durakWs,4,1,10,EXCEL_KIMLIK.koyu);
+    for(let row=5; row<=durakWs.rowCount; row++){
       const recordRow=durakWs.getRow(row);
       recordRow.height=21;
       recordRow.getCell(2).numFmt='dd.mm.yyyy';
