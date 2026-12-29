@@ -6412,6 +6412,22 @@ function excelJsKutuphane(){
   return excelJsPromise;
 }
 
+function excelDurum(not){
+  const original = String(not || '');
+  const cleaned = original
+    .replace(/whats\s*app(?:['’‘\x60]?\s*(?:tan|dan|ten|den))?\s+(?:aktarıldı|aktarildi|kuyu tabanı\s+[\d.,]+\s*→\s*[\d.,]+\s*m\b)[.!]?/giu,'')
+  if(cleaned === original) return original;
+  return cleaned.replace(/^[\s·|;,–-]+|[\s·|;,–-]+$/g,'').replace(/·\s*·/g,'·').trim();
+}
+
+function excelReferansHucre(cell, font, renk){
+  const side = {style:'thin',color:{argb:'FF000000'}};
+  cell.border = {top:side,bottom:side,left:side,right:side};
+  cell.alignment = {vertical:'middle',horizontal:'center',wrapText:true};
+  cell.font = font;
+  if(renk) cell.fill = {type:'pattern',pattern:'solid',fgColor:renk};
+}
+
 function exportMakineSatirlari(rec){
   if(Array.isArray(rec.kuyular) && rec.kuyular.length){
     return rec.kuyular.map(k=>{
@@ -6424,7 +6440,7 @@ function exportMakineSatirlari(rec){
         tarih: rec.tarih,
         shifts,
         depth: rec.depth,
-        durum: k.not || rec.not || ''
+        durum: excelDurum(k.not) || excelDurum(rec.not)
       };
     });
   }
@@ -6434,7 +6450,7 @@ function exportMakineSatirlari(rec){
     tarih: rec.tarih,
     shifts: [rec.s1, rec.s2, rec.s3].map(v => v == null || v === '' ? null : (parseFloat(v) || 0)),
     depth: rec.depth,
-    durum: rec.not || ''
+    durum: excelDurum(rec.not)
   }];
 }
 
@@ -6523,13 +6539,13 @@ function excelMakineSayfasi(ExcelJS, workbook, makine, kayitlar, firmaAdi, ayAdi
 
   const sheet = workbook.addWorksheet(makine);
   sheet.columns = [
-    {width:14}, {width:25}, {width:24}, {width:13}, {width:12},
-    {width:12}, {width:12}, {width:20}, {width:13}, {width:55}
+    {width:15.3}, {width:22.1}, {width:17.4}, {width:13}, {width:11.4},
+    {width:11.4}, {width:11.4}, {width:18.4}, {width:15.6}, {width:70.6}
   ];
   sheet.addRows(rows);
   sheet.views = [{state:'frozen', ySplit:2, showGridLines:false}];
   sheet.properties.defaultRowHeight = 20;
-  sheet.mergeCells('A1:A2');
+  sheet.mergeCells(1,1,Math.max(2,detaylar.length+2),1);
   sheet.mergeCells('B1:B2');
   sheet.mergeCells('C1:C2');
   sheet.mergeCells('D1:D2');
@@ -6542,30 +6558,26 @@ function excelMakineSayfasi(ExcelJS, workbook, makine, kayitlar, firmaAdi, ayAdi
   sheet.mergeCells(`A${performansKolonBaslikRow}:B${performansKolonBaslikRow}`);
   sheet.mergeCells(`C${performansKolonBaslikRow}:D${performansKolonBaslikRow}`);
 
-  excelTabloBasligi(sheet, 1, 1, 10, EXCEL_KIMLIK.koyu);
-  excelTabloBasligi(sheet, 2, 5, 7, EXCEL_KIMLIK.altin);
-  for(let col=5; col<=7; col++){
-    sheet.getCell(2,col).font = {name:'Arial',size:10,bold:true,color:{argb:EXCEL_KIMLIK.koyu}};
+  const font = {name:'Calibri',size:11};
+  const machine = sheet.getCell('A1');
+  excelReferansHucre(machine,{...font,size:detaylar.length<8 ? 11 : 20,bold:true},{argb:'FFFF0000'});
+  if(detaylar.length>=8) machine.alignment = {...machine.alignment,textRotation:'vertical'};
+  sheet.getRow(1).height = 15;
+  sheet.getRow(2).height = 50;
+  for(let n=1;n<=2;n++){
+    for(let col=2;col<=10;col++){
+      excelReferansHucre(sheet.getCell(n,col),{...font,bold:true},{theme:3,tint:0.6});
+    }
   }
   for(let row=3; row<=detaylar.length+2; row++){
     const recordRow = sheet.getRow(row);
-    recordRow.height = 21;
-    for(let col=1; col<=10; col++){
-      const cell = recordRow.getCell(col);
-      cell.font = {name:'Arial',size:10,color:{argb:EXCEL_KIMLIK.metin}};
-      cell.alignment = {vertical:'middle',horizontal:col>=4&&col<=9?'center':'left',wrapText:col===10};
-      cell.border = excelHucreSiniri();
-      if((row-3)%2===1) cell.fill = {type:'pattern',pattern:'solid',fgColor:{argb:EXCEL_KIMLIK.arkaPlan}};
+    recordRow.height = 15*Math.max(1,...[2,3,10].map(col=>
+      recordRow.getCell(col).text.split('\n').reduce((n,line)=>n+Math.max(1,Math.ceil(line.length/(sheet.getColumn(col).width*0.85))),0)));
+    for(let col=2; col<=10; col++){
+      excelReferansHucre(recordRow.getCell(col),font);
     }
     recordRow.getCell(4).numFmt = 'dd.mm.yyyy';
-    for(let col=5; col<=9; col++) recordRow.getCell(col).numFmt = '#,##0.00';
-    [5,6,7].forEach((col,index)=>{
-      const colors=[EXCEL_KIMLIK.yesil,EXCEL_KIMLIK.mavi,EXCEL_KIMLIK.turuncu];
-      const cell=recordRow.getCell(col);
-      cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:colors[index]}};
-      cell.font={name:'Arial',size:10,bold:true,color:{argb:EXCEL_KIMLIK.koyu}};
-    });
-    recordRow.getCell(8).font={name:'Arial',size:10,bold:true,color:{argb:EXCEL_KIMLIK.koyu}};
+    for(let col=5; col<=9; col++) recordRow.getCell(col).numFmt = '0.00';
   }
 
   const totalRow = sheet.getRow(toplamRow);
@@ -6625,7 +6637,11 @@ function excelYeraltiSayfasi(workbook){
   ws.getRow(5).getCell(10).value = 'X';
   ws.getCell('K5').value = 'Y';
   ws.getCell('L5').value = 'Z (m)';
-  for(const n of [4,5]) excelTabloBasligi(ws,n,1,16,EXCEL_KIMLIK.koyu);
+  for(const n of [4,5]){
+    ws.getRow(n).height = n===4 ? 15 : 22;
+    for(let col=1;col<=16;col++) excelReferansHucre(ws.getCell(n,col),{name:'Arial',size:10,bold:true});
+  }
+  const colors = {1:{theme:8,tint:-0.25},13:{argb:'FF7030A0'},16:{argb:'FFFF0000'}};
 
   const today = bugunStr();
   const metraj = buildMetrajMap(today);
@@ -6638,12 +6654,13 @@ function excelYeraltiSayfasi(workbook){
     // Örnek dosyada X doğu, Y kuzey koordinatını gösteriyor.
     const row = ws.addRow([k.makine,k.no,excelTarihDegeri(k.bas),active ? null : excelTarihDegeri(k.bit),
       k.az,k.eg,depth || null,kot ? Number(kot) : null,k.cap,k.y,k.x,k.z,k.mevkii,k.su,k.bar,k.saha]);
+    row.height = 13.5*Math.max(1,Math.ceil((k.mevkii||'').length/26));
     for(let col=1;col<=16;col++){
       const cell = row.getCell(col);
-      cell.border = excelHucreSiniri();
-      if(active) cell.fill = {type:'pattern',pattern:'solid',fgColor:{argb:'FFFFFF00'}};
+      excelReferansHucre(cell,{name:'Arial',size:10,bold:[1,2,7,13,16].includes(col),color:colors[col] || {argb:'FF000000'}},
+        active ? {argb:'FFFFFF00'} : null);
       if(col===3 || col===4) cell.numFmt = 'dd.mm.yyyy';
-      if([7,8,10,11,12].includes(col)) cell.numFmt = '0.00';
+      if([5,6,7,8,10,11,12,14,15].includes(col)) cell.numFmt = '0.00';
     }
   }
 }
