@@ -894,7 +894,7 @@ function hesapBitisKotu(z, egim, derinlik){
 // db.gunluk'u tek geçişte tarayıp kuyuNo -> toplam metraj haritası çıkarır.
 // Çok satırlı listelerde (renderKuyular gibi) her satır için ayrı ayrı
 // tüm gunluk'u taramak yerine bu harita bir kez kurulup O(1) sorgulanır.
-function buildMetrajMap(sonTarih){
+function buildMetrajMap(sonTarih, sayi=parseFloat){
   const map = new Map();
   const ekle = (no, miktar) => {
     if(!no || !miktar) return;
@@ -903,11 +903,11 @@ function buildMetrajMap(sonTarih){
   db.gunluk.forEach(r => {
     if(sonTarih && r.tarih > sonTarih) return;
     if(r.sondaj){
-      const toplamSatir = (parseFloat(r.s1)||0)+(parseFloat(r.s2)||0)+(parseFloat(r.s3)||0);
+      const toplamSatir = (sayi(r.s1)||0)+(sayi(r.s2)||0)+(sayi(r.s3)||0);
       sondajParcalari(r.sondaj).map(normalizeKuyuNo).forEach(no => ekle(no, toplamSatir));
     }
     if(r.kuyular){
-      r.kuyular.forEach(k => ekle(normalizeKuyuNo(k.no), parseFloat(k.ilerleme)||0));
+      r.kuyular.forEach(k => ekle(normalizeKuyuNo(k.no), sayi(k.ilerleme)||0));
     }
   });
   return map;
@@ -6412,6 +6412,16 @@ function excelJsKutuphane(){
   return excelJsPromise;
 }
 
+function excelSayi(value){
+  if(value == null || String(value).trim()==='') return null;
+  let raw = String(value).trim().replace(/\s/g,'');
+  if(raw.includes(',') && raw.includes('.')){
+    raw = raw.lastIndexOf(',') > raw.lastIndexOf('.') ? raw.replace(/\./g,'') : raw.replace(/,/g,'');
+  }
+  const number = Number(raw.replace(',','.'));
+  return Number.isFinite(number) ? number : null;
+}
+
 function excelDurum(not){
   const original = String(not || '');
   const cleaned = original
@@ -6433,7 +6443,7 @@ function exportMakineSatirlari(rec){
     return rec.kuyular.map(k=>{
       const shifts = [null, null, null];
       const vardiya = Number(rec.vardiya);
-      if(vardiya >= 1 && vardiya <= 3) shifts[vardiya-1] = parseFloat(k.ilerleme) || 0;
+      if(vardiya >= 1 && vardiya <= 3) shifts[vardiya-1] = excelSayi(k.ilerleme);
       return {
         lokasyon: rec.Lokasyon || rec.llokasyon || rec.lokasyon || '',
         sondaj: k.no || '',
@@ -6448,7 +6458,7 @@ function exportMakineSatirlari(rec){
     lokasyon: rec.Lokasyon || rec.llokasyon || rec.lokasyon || '',
     sondaj: rec.sondaj || '',
     tarih: rec.tarih,
-    shifts: [rec.s1, rec.s2, rec.s3].map(v => v == null || v === '' ? null : (parseFloat(v) || 0)),
+    shifts: [rec.s1, rec.s2, rec.s3].map(excelSayi),
     depth: rec.depth,
     durum: excelDurum(rec.not)
   }];
@@ -6512,7 +6522,7 @@ function excelMakineSayfasi(ExcelJS, workbook, makine, kayitlar, firmaAdi, ayAdi
       excelTarihDegeri(r.tarih),
       ...vardiyalar,
       toplam,
-      r.depth == null || r.depth === '' ? '' : (parseFloat(r.depth) || 0),
+      excelSayi(r.depth),
       r.durum
     ]);
   });
@@ -6558,15 +6568,15 @@ function excelMakineSayfasi(ExcelJS, workbook, makine, kayitlar, firmaAdi, ayAdi
   sheet.mergeCells(`A${performansKolonBaslikRow}:B${performansKolonBaslikRow}`);
   sheet.mergeCells(`C${performansKolonBaslikRow}:D${performansKolonBaslikRow}`);
 
-  const font = {name:'Calibri',size:11};
+  const font = {name:'Arial',size:10,color:{argb:EXCEL_KIMLIK.metin}};
   const machine = sheet.getCell('A1');
-  excelReferansHucre(machine,{...font,size:detaylar.length<8 ? 11 : 20,bold:true},{argb:'FFFF0000'});
+  excelReferansHucre(machine,{...font,size:detaylar.length<8 ? 11 : 16,bold:true,color:{argb:EXCEL_KIMLIK.altin}},{argb:EXCEL_KIMLIK.koyu});
   if(detaylar.length>=8) machine.alignment = {...machine.alignment,textRotation:'vertical'};
   sheet.getRow(1).height = 15;
   sheet.getRow(2).height = 50;
   for(let n=1;n<=2;n++){
     for(let col=2;col<=10;col++){
-      excelReferansHucre(sheet.getCell(n,col),{...font,bold:true},{theme:3,tint:0.6});
+      excelReferansHucre(sheet.getCell(n,col),{...font,bold:true,color:{argb:EXCEL_KIMLIK.yazi}},{argb:EXCEL_KIMLIK.koyu});
     }
   }
   for(let row=3; row<=detaylar.length+2; row++){
@@ -6584,7 +6594,6 @@ function excelMakineSayfasi(ExcelJS, workbook, makine, kayitlar, firmaAdi, ayAdi
   totalRow.height = 25;
   for(let col=4; col<=8; col++){
     const cell=totalRow.getCell(col);
-    cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:EXCEL_KIMLIK.acikAltin}};
     cell.font={name:'Arial',size:11,bold:true,color:{argb:EXCEL_KIMLIK.koyu}};
     cell.border=excelHucreSiniri();
     cell.alignment={vertical:'middle',horizontal:col===8?'right':'left'};
@@ -6606,7 +6615,6 @@ function excelMakineSayfasi(ExcelJS, workbook, makine, kayitlar, firmaAdi, ayAdi
       cell.font={name:'Arial',size:10,bold:col===1||col===5,color:{argb:EXCEL_KIMLIK.metin}};
       cell.alignment={vertical:'middle',horizontal:col>=3?'center':'left'};
       cell.border=excelHucreSiniri();
-      if(col===5) cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:EXCEL_KIMLIK.acikAltin}};
     }
     perfRow.getCell(3).numFmt='#,##0.00';
     perfRow.getCell(5).numFmt='#,##0.00';
@@ -6644,23 +6652,24 @@ function excelYeraltiSayfasi(workbook){
   const colors = {1:{theme:8,tint:-0.25},13:{argb:'FF7030A0'},16:{argb:'FFFF0000'}};
 
   const today = bugunStr();
-  const metraj = buildMetrajMap(today);
+  const metraj = buildMetrajMap(today,excelSayi);
   const holes = db.kuyular.filter(k=>!k.bas || k.bas<=today)
     .sort((a,b)=>(a.bas||'').localeCompare(b.bas||''));
   for(const k of holes){
     const active = isAktifKuyu(k) || k.bit>today;
-    const depth = kuyuDerinlikMetraj(k,metraj);
-    const kot = hesapBitisKotu(k.z,k.eg,depth);
+    const [az,eg,z,der] = [k.az,k.eg,k.z,k.der].map(excelSayi);
+    const depth = kuyuDerinlikMetraj({...k,der},metraj) || der;
+    const kot = z==null || eg==null || depth==null ? null : z + Math.sin(eg*Math.PI/180)*depth;
     // Örnek dosyada X doğu, Y kuzey koordinatını gösteriyor.
     const row = ws.addRow([k.makine,k.no,excelTarihDegeri(k.bas),active ? null : excelTarihDegeri(k.bit),
-      k.az,k.eg,depth || null,kot ? Number(kot) : null,k.cap,k.y,k.x,k.z,k.mevkii,k.su,k.bar,k.saha]);
+      az,eg,depth,kot,excelSayi(k.cap) ?? k.cap,excelSayi(k.y),excelSayi(k.x),z,k.mevkii,excelSayi(k.su),excelSayi(k.bar),k.saha]);
     row.height = 13.5*Math.max(1,Math.ceil((k.mevkii||'').length/26));
     for(let col=1;col<=16;col++){
       const cell = row.getCell(col);
       excelReferansHucre(cell,{name:'Arial',size:10,bold:[1,2,7,13,16].includes(col),color:colors[col] || {argb:'FF000000'}},
         active ? {argb:'FFFFFF00'} : null);
       if(col===3 || col===4) cell.numFmt = 'dd.mm.yyyy';
-      if([5,6,7,8,10,11,12,14,15].includes(col)) cell.numFmt = '0.00';
+      if(typeof cell.value==='number') cell.numFmt = '0.00';
     }
   }
 }
@@ -6695,7 +6704,7 @@ async function exportAy(){
     ayDurak.slice().sort((a,b)=>String(a.tarih).localeCompare(String(b.tarih))).forEach(d=>{
       const vardiyalar = [null, null, null];
       const vardiya = Number(d.vardiya);
-      if(vardiya >= 1 && vardiya <= 3) vardiyalar[vardiya-1] = parseFloat(d.dk) || 0;
+      if(vardiya >= 1 && vardiya <= 3) vardiyalar[vardiya-1] = excelSayi(d.dk);
       const bas = d.basSaat || d.bas_saat || '';
       const bit = d.bitSaat || d.bit_saat || '';
       durakWs.addRow([
@@ -6704,7 +6713,7 @@ async function exportAy(){
         d.sondaj || '',
         d.neden || '',
         ...vardiyalar.map(v=>v == null ? '' : v),
-        parseFloat(d.dk) || 0,
+        excelSayi(d.dk),
         bas && bit ? `${bas}-${bit}` : '',
         temizDuraklamaAciklama(d.aciklama)
       ]);
@@ -6732,12 +6741,7 @@ async function exportAy(){
         cell.border=excelHucreSiniri();
         if(row%2===0) cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:EXCEL_KIMLIK.arkaPlan}};
       }
-      for(let col=5; col<=7; col++){
-        const colors=[EXCEL_KIMLIK.yesil,EXCEL_KIMLIK.mavi,EXCEL_KIMLIK.turuncu];
-        const cell=recordRow.getCell(col);
-        cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:colors[col-5]}};
-      }
-      recordRow.getCell(8).numFmt='0';
+      for(let col=5; col<=8; col++) recordRow.getCell(col).numFmt='0.00';
       recordRow.getCell(8).font={name:'Arial',size:10,bold:true,color:{argb:EXCEL_KIMLIK.koyu}};
     }
 
