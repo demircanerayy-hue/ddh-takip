@@ -4212,7 +4212,8 @@ function hakedisOlcumOf(no, rateUsd, fiyatSnapshot, kuyuBitisTarihi){
 }
 
 function duraklamaSaat(dakika){
-  return Number((Math.max(0, Number(dakika) || 0) / 60).toFixed(2));
+  // Günlük saatleri yuvarlamak, toplam bekleme ücretini değiştirir.
+  return Math.max(0, Number(dakika) || 0) / 60;
 }
 
 function currentHakedisPricing(){
@@ -5193,7 +5194,7 @@ function hakedisDetailTableHtml(rec){
     <td class="c">—</td>
     <td class="c">—</td>
     <td class="c">${ozetFmt(rec.durakMin,0)} dk</td>
-    <td class="c">$${rec.waitRate}/sa</td>
+    <td class="c">${opexFmtUsd(rec.waitRate)}/sa</td>
     <td class="c">${opexFmtUsd(rec.waiting)}</td>
     <td class="c">${opexFmtUsd(0)}</td>
     <td class="c">${opexFmtUsd(rec.waiting)}</td>
@@ -5369,7 +5370,7 @@ function hakedisFinansBlockHtml(f, opts){
   const kioTlLabel = o.kioTitle || 'Kuyu İçi Ölçüm Metrajı';
   const kioTutarTlLabel = o.kioTutarTlLabel || 'Kuyu İçi Ölçüm Tutarı TL';
   const kioRateText = isFinite(o.kioRate) ? `$${o.kioRate}/m` : 'Kuyu bazlı tarifeye göre';
-  const waitRateText = isFinite(o.waitRate) ? `$${o.waitRate}/sa` : 'Kuyu bazlı tarifeye göre';
+  const waitRateText = isFinite(o.waitRate) ? `${opexFmtUsd(o.waitRate)}/sa` : 'Kuyu bazlı tarifeye göre';
   const kdvLabel = isFinite(o.kdvYuzde) ? `KDV (%${ozetFmt(o.kdvYuzde,0)}) TL` : 'KDV TL';
   const tevkifatLabel = isFinite(o.tevkifatYuzde) ? `Tevkifat (%${ozetFmt(o.tevkifatYuzde,0)}) TL` : 'Tevkifat TL';
   const kioTl = f.valid ? hakedisFmtTl(kio.usd * hakedisKur) : '<span style="color:var(--text3)">Kur giriniz</span>';
