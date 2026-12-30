@@ -4216,6 +4216,24 @@ function duraklamaSaat(dakika){
   return Math.max(0, Number(dakika) || 0) / 60;
 }
 
+function hakedisBeklemeSaati(dakika){
+  // 0,01 saat = 0,6 dakika. Önce toplamı al, yalnızca süreyi yuvarla.
+  return Math.round(Math.max(0, Number(dakika) || 0) * 5 / 3) / 100;
+}
+
+function hakedisBeklemeUygula(rows){
+  const dakika = rows.reduce((sum,r)=>sum+r.durakMin,0);
+  if(!dakika) return rows;
+  const saat = hakedisBeklemeSaati(dakika);
+  // Farklı tarifelerde her kuyunun süre payını ve kendi birim fiyatını koru.
+  return rows.map(r=>{
+    if(!r.durakMin) return r;
+    const waiting = saat * (r.durakMin / dakika) * r.waitRate;
+    const brut = r.drilling + waiting + r.kuyuIciUsd;
+    return {...r, waiting, brut, net:brut-r.kesinti};
+  });
+}
+
 function currentHakedisPricing(){
   const cfg = getAppSettings();
   return {tarifeler:cloneJson(cfg.tarifeler),finans:cloneJson(cfg.finans),tarih:new Date().toISOString()};
@@ -4712,7 +4730,7 @@ function hakedisArsivKaydet(){
     if(message){ message.textContent='Arşivlemek için kuyu seçim menüsünden bir veya daha fazla kuyu seçin.'; message.className='ayar-msg error'; }
     return;
   }
-  const records = hakedisBuildRecords().filter(rec=>hakedisSelectedKuyular.includes(rec.no));
+  const records = hakedisBeklemeUygula(hakedisBuildRecords().filter(rec=>hakedisSelectedKuyular.includes(rec.no)));
   if(!records.length){
     if(message){ message.textContent='Seçilen kuyular için hakediş kaydı bulunamadı.'; message.className='ayar-msg error'; }
     return;
@@ -4877,7 +4895,7 @@ async function hakedisKontrolMailiGonder(records){
     const link = hakedisNotificationLink(records.length === 1 ? records[0].no : '');
     const result = await callable({
       appUrl:link,
-      items:records.map(rec=>({
+      items:hakedisBeklemeUygula(records).map(rec=>({
         kuyu:rec.no,
         makine:rec.makine,
         lokasyon:rec.locGroup,
@@ -5006,7 +5024,7 @@ function renderHakedisKpisAll(rows){
     ['Toplam Hakediş USD', opexFmtUsd(brutUsd), '', `${rows.length} kuyu`, 'var(--gold)'],
     ['Dolar Kuru', hakedisFmtKur(hakedisKur), 'USD/TL', hakedisKur > 0 ? 'manuel' : 'girilmedi', 'var(--blue)'],
     ['Toplam Hakediş TL', tl(f.hakedisTl), '', note || 'Brüt USD × kur', 'var(--gold)'],
-    ['Toplam Duraklama/Bekleme Tutarı', opexFmtUsd(waitingToplam), '', `${ozetFmt(duraklamaSaat(durakMinToplam),2)} saat · kuyu tarifelerine göre`, 'var(--warn)'],
+    ['Toplam Duraklama/Bekleme Tutarı', opexFmtUsd(waitingToplam), '', `${ozetFmt(hakedisBeklemeSaati(durakMinToplam),2)} saat · kuyu tarifelerine göre`, 'var(--warn)'],
     ['Toplam Kesinti TL', hakedisFmtTl(f.kesintiTl), '', 'Elektrik+Motorin+Servis+İSG', 'var(--warn)'],
     ['Net Hakediş TL', tl(f.netHakedisTl), '', note || 'Hakediş − kesinti', 'var(--green)'],
     ['Net Ödenecek Tutar TL', tl(f.netOdenecekTl), '', note || 'Net + KDV − tevkifat', 'var(--green)']
@@ -5270,7 +5288,7 @@ function renderHakedisKpisMulti(rows){
   hakedisKpiCards([
     ['Seçili Kuyu Sayısı', ozetFmt(rows.length,0), 'kuyu', 'Çoklu seçim', 'var(--blue)'],
     ['Toplam Hakediş TL', tl(f.hakedisTl), '', note || 'Brüt USD × kur', 'var(--gold)'],
-    ['Toplam Duraklama/Bekleme Tutarı', opexFmtUsd(waitingToplam), '', `${ozetFmt(duraklamaSaat(durakMinToplam),2)} saat · kuyu tarifelerine göre`, 'var(--warn)'],
+    ['Toplam Duraklama/Bekleme Tutarı', opexFmtUsd(waitingToplam), '', `${ozetFmt(hakedisBeklemeSaati(durakMinToplam),2)} saat · kuyu tarifelerine göre`, 'var(--warn)'],
     ['Toplam Kesinti TL', hakedisFmtTl(f.kesintiTl), '', 'Elektrik+Motorin+Servis+İSG', 'var(--warn)'],
     ['Net Hakediş Tutarı TL', tl(f.netHakedisTl), '', note || 'Hakediş − kesinti', 'var(--green)'],
     ['KDV TL', tl(f.kdvTl), '', note || 'Kuyu fiyat ayarlarına göre', 'var(--purple)'],
@@ -5382,7 +5400,7 @@ function hakedisFinansBlockHtml(f, opts){
     ${hakedisFinansRow(kioTutarTlLabel, kioTl)}
     <div class="hakedis-finans-sep"></div>
     ${hakedisFinansRow('Hakediş Tutarı USD', opexFmtUsd(f.hakedisUsd))}
-    ${hakedisFinansRow('Duraklama/Bekleme Tutarı USD', `${opexFmtUsd(durak.usd)} <span style="color:var(--text3);font-weight:400;font-size:11px">(${ozetFmt(duraklamaSaat(durak.dk),2)} sa · ${waitRateText})</span>`)}
+    ${hakedisFinansRow('Duraklama/Bekleme Tutarı USD', `${opexFmtUsd(durak.usd)} <span style="color:var(--text3);font-weight:400;font-size:11px">(${ozetFmt(hakedisBeklemeSaati(durak.dk),2)} sa · ${waitRateText})</span>`)}
     ${hakedisFinansRow('Dolar Kuru (USD/TL)', hakedisFmtKur(hakedisKur))}
     ${hakedisFinansRow('Hakediş Tutarı TL', tl(f.hakedisTl))}
     <div class="hakedis-finans-sep"></div>
@@ -5479,7 +5497,7 @@ function renderHakedis(){
   const sel = hakedisSelectedKuyular.filter(no => records.some(r => r.no === no));
 
   if(sel.length === 1){
-    const rec = records.find(r => r.no === sel[0]);
+    const [rec] = hakedisBeklemeUygula(records.filter(r => r.no === sel[0]));
     if(kicker) kicker.textContent = 'DETAYLI OPEX MALİYET TABLOSU';
     if(title) title.textContent = sel[0];
     renderHakedisKpisSingle(rec);
@@ -5487,7 +5505,7 @@ function renderHakedis(){
     renderHakedisDetailTable(rec);
     renderHakedisFinans('single', rec);
   } else if(sel.length > 1){
-    const rows = records.filter(r => sel.includes(r.no));
+    const rows = hakedisBeklemeUygula(records.filter(r => sel.includes(r.no)));
     if(kicker) kicker.textContent = 'ÇOKLU KUYU HAKEDİŞ ÖZETİ';
     if(title) title.textContent = `${rows.length} kuyu seçili`;
     renderHakedisKpisMulti(rows);
@@ -5502,6 +5520,7 @@ function renderHakedis(){
     const durEl = document.getElementById('hakedis-durum-sec');
     const durVal = durEl ? durEl.value : '';
     if(durVal) rows = rows.filter(r => r.durum === durVal);
+    rows = hakedisBeklemeUygula(rows);
     if(kicker) kicker.textContent = 'KUYU BAZLI HAKEDİŞ ÖZETİ';
     if(title) title.textContent = hakedisLocationFilter || (makVal || 'Tüm kuyular');
     renderHakedisKpisAll(rows);
@@ -5557,7 +5576,7 @@ function hakedisSummaryCsv(rows){
   rows.forEach(r => {
     const f = hakedisFinansForRec(r);
     const kes = hakedisKesintiOf(r.no);
-    csv += `"${r.locGroup}",${r.no},"${r.makine}","${r.firma}",${r.otomatikMetraj.toFixed(1)},${r.metraj.toFixed(1)},${r.metrajManuel?'Manuel':'Otomatik'},"${String(r.metrajMeta.neden||'').replace(/"/g,'""')}",${Math.round(r.drilling)},${Math.round(r.waiting)},${r.kuyuIciMetraj.toFixed(1)},${r.kuyuIciRate},${Math.round(r.kuyuIciUsd)},${hakedisCsvTl(r.kuyuIciUsd*hakedisKur,f.valid)},${Math.round(r.brut)},${kurStr},${hakedisCsvTl(f.hakedisTl,f.valid)},${kes.elektrik.toFixed(2)},${kes.motorin.toFixed(2)},${kes.servis.toFixed(2)},${kes.isg.toFixed(2)},${kes.toplam.toFixed(2)},${hakedisCsvTl(f.netHakedisTl,f.valid)},${hakedisCsvTl(f.kdvTl,f.valid)},${hakedisCsvTl(f.tevkifatTutariTl,f.valid)},${hakedisCsvTl(f.tevkifatliKdvTl,f.valid)},${hakedisCsvTl(f.netOdenecekTl,f.valid)},${r.durum}\n`;
+    csv += `"${r.locGroup}",${r.no},"${r.makine}","${r.firma}",${r.otomatikMetraj.toFixed(1)},${r.metraj.toFixed(1)},${r.metrajManuel?'Manuel':'Otomatik'},"${String(r.metrajMeta.neden||'').replace(/"/g,'""')}",${r.drilling.toFixed(2)},${r.waiting.toFixed(2)},${r.kuyuIciMetraj.toFixed(1)},${r.kuyuIciRate},${r.kuyuIciUsd.toFixed(2)},${hakedisCsvTl(r.kuyuIciUsd*hakedisKur,f.valid)},${r.brut.toFixed(2)},${kurStr},${hakedisCsvTl(f.hakedisTl,f.valid)},${kes.elektrik.toFixed(2)},${kes.motorin.toFixed(2)},${kes.servis.toFixed(2)},${kes.isg.toFixed(2)},${kes.toplam.toFixed(2)},${hakedisCsvTl(f.netHakedisTl,f.valid)},${hakedisCsvTl(f.kdvTl,f.valid)},${hakedisCsvTl(f.tevkifatTutariTl,f.valid)},${hakedisCsvTl(f.tevkifatliKdvTl,f.valid)},${hakedisCsvTl(f.netOdenecekTl,f.valid)},${r.durum}\n`;
   });
   const ft = hakedisFinansForRows(rows);
   const kt = { elektrik:0, motorin:0, servis:0, isg:0, toplam:0 };
@@ -5569,7 +5588,7 @@ function hakedisSummaryCsv(rows){
   const kioMetrajT = rows.reduce((s,r)=>s+(r.kuyuIciMetraj||0),0);
   const kioUsdT = rows.reduce((s,r)=>s+(r.kuyuIciUsd||0),0);
   const otomatikMetrajT = rows.reduce((s,r)=>s+r.otomatikMetraj,0);
-  csv += `TOPLAM,,,,${otomatikMetrajT.toFixed(1)},${metrajT.toFixed(1)},,,${Math.round(drillT)},${Math.round(waitT)},${kioMetrajT.toFixed(1)},,${Math.round(kioUsdT)},${hakedisCsvTl(kioUsdT*hakedisKur,ft.valid)},${Math.round(brutT)},${kurStr},${hakedisCsvTl(ft.hakedisTl,ft.valid)},${kt.elektrik.toFixed(2)},${kt.motorin.toFixed(2)},${kt.servis.toFixed(2)},${kt.isg.toFixed(2)},${kt.toplam.toFixed(2)},${hakedisCsvTl(ft.netHakedisTl,ft.valid)},${hakedisCsvTl(ft.kdvTl,ft.valid)},${hakedisCsvTl(ft.tevkifatTutariTl,ft.valid)},${hakedisCsvTl(ft.tevkifatliKdvTl,ft.valid)},${hakedisCsvTl(ft.netOdenecekTl,ft.valid)},\n`;
+  csv += `TOPLAM,,,,${otomatikMetrajT.toFixed(1)},${metrajT.toFixed(1)},,,${drillT.toFixed(2)},${waitT.toFixed(2)},${kioMetrajT.toFixed(1)},,${kioUsdT.toFixed(2)},${hakedisCsvTl(kioUsdT*hakedisKur,ft.valid)},${brutT.toFixed(2)},${kurStr},${hakedisCsvTl(ft.hakedisTl,ft.valid)},${kt.elektrik.toFixed(2)},${kt.motorin.toFixed(2)},${kt.servis.toFixed(2)},${kt.isg.toFixed(2)},${kt.toplam.toFixed(2)},${hakedisCsvTl(ft.netHakedisTl,ft.valid)},${hakedisCsvTl(ft.kdvTl,ft.valid)},${hakedisCsvTl(ft.tevkifatTutariTl,ft.valid)},${hakedisCsvTl(ft.tevkifatliKdvTl,ft.valid)},${hakedisCsvTl(ft.netOdenecekTl,ft.valid)},\n`;
   return csv;
 }
 
@@ -5581,7 +5600,7 @@ function exportHakedis(){
   const sel = hakedisSelectedKuyular.filter(no => records.some(r => r.no === no));
   // A) Tek kuyu → detaylı OPEX maliyet tablosu
   if(sel.length === 1){
-    const rec = records.find(r => r.no === sel[0]);
+    const [rec] = hakedisBeklemeUygula(records.filter(r => r.no === sel[0]));
     if(!rec){ indir(`Kuyu verisi bulunamadı\n`, `Hakedis_${sel[0]}.csv`); return; }
     const csv = `${head}\nHAKEDİŞ · DETAYLI OPEX MALİYET TABLOSU · ${rec.no}\nRapor Tarihi: ${stamp}\n${kurLine}\n\n` + hakedisDetailCsv(rec);
     indir(csv, `Hakedis_${rec.no}.csv`);
@@ -5590,12 +5609,12 @@ function exportHakedis(){
 
   // C) Çoklu kuyu → seçili kuyuların özeti + tek kalem kesinti ile ödeme özeti
   if(sel.length > 1){
-    const rows = records.filter(r => sel.includes(r.no));
+    const rows = hakedisBeklemeUygula(records.filter(r => sel.includes(r.no)));
     let csv = `${head}\nHAKEDİŞ · SEÇİLİ KUYULAR (${rows.length}) HAKEDİŞ ÖZETİ\nRapor Tarihi: ${stamp}\n${kurLine}\n\n`;
     csv += `Lokasyon,Kuyu,Makine,Toplam Metraj (m),Kuyu İçi Ölçüm Metrajı (m),Kuyu İçi Ölçüm Tutarı USD,Hakediş USD,Hakediş TL,Hakediş Durumu\n`;
     rows.forEach(r => {
       const rf = hakedisFinansForRec(r);
-      csv += `"${r.locGroup}",${r.no},"${r.makine}",${r.metraj.toFixed(1)},${r.kuyuIciMetraj.toFixed(1)},${Math.round(r.kuyuIciUsd)},${Math.round(r.brut)},${hakedisCsvTl(rf.hakedisTl,rf.valid)},${r.durum}\n`;
+      csv += `"${r.locGroup}",${r.no},"${r.makine}",${r.metraj.toFixed(1)},${r.kuyuIciMetraj.toFixed(1)},${r.kuyuIciUsd.toFixed(2)},${r.brut.toFixed(2)},${hakedisCsvTl(rf.hakedisTl,rf.valid)},${r.durum}\n`;
     });
     const gf = hakedisFinansForRowsGroup(rows);
     const gk = hakedisTopluKesintiToplam();
@@ -5605,9 +5624,9 @@ function exportHakedis(){
     csv += `\nFİNANSAL HAKEDİŞ ÖZETİ (TEK KALEM KESİNTİ)\nAlan,Değer\n`;
     csv += `Toplam Kuyu İçi Ölçüm Metrajı (m),${kioMetrajT.toFixed(1)}\n`;
     csv += `Kuyu İçi Ölçüm Birim Fiyatı (USD/m),${kioRates.length===1?kioRates[0]:'Kuyu bazlı'}\n`;
-    csv += `Toplam Kuyu İçi Ölçüm Tutarı USD,${Math.round(kioUsdT)}\n`;
+    csv += `Toplam Kuyu İçi Ölçüm Tutarı USD,${kioUsdT.toFixed(2)}\n`;
     csv += `Toplam Kuyu İçi Ölçüm Tutarı TL,${hakedisCsvTl(kioUsdT*hakedisKur,gf.valid)}\n`;
-    csv += `Hakediş Tutarı USD,${Math.round(gf.hakedisUsd)}\n`;
+    csv += `Hakediş Tutarı USD,${gf.hakedisUsd.toFixed(2)}\n`;
     csv += `Dolar Kuru,${hakedisKur > 0 ? hakedisKur.toFixed(4) : ''}\n`;
     csv += `Hakediş Tutarı TL,${hakedisCsvTl(gf.hakedisTl,gf.valid)}\n`;
     csv += `Kesinti (Elektrik) TL,${gk.elektrik.toFixed(2)}\n`;
@@ -5633,6 +5652,7 @@ function exportHakedis(){
   const durEl = document.getElementById('hakedis-durum-sec');
   const durVal = durEl ? durEl.value : '';
   if(durVal) rows = rows.filter(r => r.durum === durVal);
+  rows = hakedisBeklemeUygula(rows);
   const etiket = [hakedisLocationFilter, makVal, durVal].filter(Boolean).join(' · ');
   const csv = `${head}\nHAKEDİŞ · KUYU BAZLI HAKEDİŞ ÖZETİ${etiket?(' · '+etiket):''}\nRapor Tarihi: ${stamp}\n${kurLine}\n\n` + hakedisSummaryCsv(rows);
   const ekName = [hakedisLocationFilter, makVal, durVal].filter(Boolean).join('_').replace(/\s+/g,'');
