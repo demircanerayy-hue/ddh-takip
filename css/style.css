@@ -2114,7 +2114,9 @@ button,input,select,textarea{font:inherit} button{letter-spacing:inherit}
 .ayar-tarife-card{padding:12px;border:1px solid var(--border);border-radius:11px;background:var(--bg);}
 .ayar-tarife-head{display:grid;grid-template-columns:1fr;gap:7px;margin-bottom:10px;}
 .ayar-tarife-head [data-field="label"]{font-weight:900;}
-.ayar-band-head,.ayar-band-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;align-items:center;}
+.ayar-tarife-card{min-width:0;box-sizing:border-box;overflow:hidden;}
+.ayar-tarife-card .fi{width:100%;min-width:0;box-sizing:border-box;}
+.ayar-band-head,.ayar-band-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;align-items:center;}
 .ayar-band-head{padding:0 2px 5px;font-size:9px;font-weight:800;color:var(--text3);}
 .ayar-band-row{margin-top:6px;}
 .ayar-band-row .fi{text-align:right;padding-left:6px;padding-right:6px;}
