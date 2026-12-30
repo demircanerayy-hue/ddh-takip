@@ -239,7 +239,7 @@ function filtreliDurak(){
 
 // ── FİREBASE ────────────────────────────────────────────────
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import { getDatabase, ref, set, get } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+import { getDatabase, ref, set, get, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
 import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-functions.js";
 
@@ -258,6 +258,33 @@ const fbDb  = getDatabase(fbApp);
 const fbAuth = getAuth(fbApp);
 const fbFunctions = getFunctions(fbApp, 'europe-west1');
 const dbRef = ref(fbDb, 'data');
+
+document.getElementById('tutanak-aktar')?.addEventListener('click', async ({currentTarget:btn})=>{
+  btn.disabled=true;
+  try{
+    const {planla}=await import('./tutanaklar2026.js');
+    const data=(await getWithTimeout(dbRef)).val();
+    if(!data?.at || data.durakResetV < 2 || !data.durakResetV || newerData(data,readLocalBackup())!==data){
+      alert('Önce yerel kayıtları Firebase ile eşitleyin.'); return;
+    }
+    const {ekle,bekle,varOlan,nextId:yeniId}=planla(data,makineEslesir,duraklamaAraligi,araliklarCakisiyor);
+    const msg=`Yeni: ${ekle.length} kayıt, ${ekle.reduce((s,r)=>s+r.dk,0)} dk. Mevcut: ${varOlan.length}.\nToplam: ${[...ekle,...varOlan,...bekle].reduce((s,r)=>s+r.dk,0)} dk (atlananlar dahil).\n`+
+      (bekle.length?'Çakışma, kuyu bilgisi veya hakediş durumu nedeniyle atlananlar:\n'+bekle.map(r=>r.sondaj+' '+r.tarih+' '+r.basSaat).join('\n'):'');
+    if(!ekle.length){ alert(msg); return; }
+    if(!confirm(msg+'\nFirebase’e eklensin mi?')) return;
+    const result=await runTransaction(dbRef,cur=>{
+      if(cur && cur.at!==data.at) return;
+      const base=cur || data;
+      return {...base,duraklamalar:[...(base.duraklamalar||[]),...ekle],nextId:yeniId,at:new Date().toISOString()};
+    },{applyLocally:false});
+    if(!result.committed){ alert('Kayıtlar değişti. Sayfayı yenileyip tekrar deneyin.'); return; }
+    saveLocalBackup(result.snapshot.val());
+    alert(ekle.length+' duraklama eklendi. Sayfa yenilenecek.');
+    location.reload();
+  }catch(e){ console.error(e); alert('Aktarım doğrulanamadı. Bağlantıyı ve kayıtları kontrol edin.'); }
+  finally{ btn.disabled=false; }
+});
+
 
 function setStatus(ok, msg){
   const el = document.getElementById('save-ind');
